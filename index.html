@@ -2132,86 +2132,93 @@
       return kiri + ' '.repeat(spasi) + kanan;
     }
 
-    
 function buatStrukTeks(trx) {
   const garis = '-'.repeat(LEBAR_KERTAS);
+
   const petani = appState.anggota.find(
     a => Number(a.noUrut) === Number(trx.noUrut)
   );
+
   const ambilTotal = getPengambilanPetani(trx.noUrut);
-  const h = appState.pengaturan.hargaSak;
-
-  const hU = Number(trx.hargaUrea) || h.urea;
-  const hP = Number(trx.hargaPhonska) || h.phonska;
-  const hO = Number(trx.hargaOrganik) || h.organik;
-
-  const sisaU = petani
-    ? Math.max(0, petani.kuotaUrea - ambilTotal.urea) : 0;
-  const sisaP = petani
-    ? Math.max(0, petani.kuotaPhonska - ambilTotal.phonska) : 0;
-  const sisaO = petani
-    ? Math.max(0, petani.kuotaOrganik - ambilTotal.organik) : 0;
 
   let t = '';
 
-  t += tengah('KELOMPOK TANI SIDO MAJU') + '\n';
-  t += tengah(appState.pengaturan.alamat || 'Desa Sido Maju') + '\n';
-  t += tengah('STRUK BUKTI PENGAMBILAN PUPUK') + '\n';
+  t += tengah('SIDOMAJU') + '\n';
+  t += tengah('BUKTI PENGAMBILAN') + '\n';
   t += garis + '\n';
 
-  t += 'No. Struk : ' + trx.id + '\n';
-  t += 'Tanggal   : ' + fmtTanggal(trx.tanggal) + '\n';
-  if (trx.waktu) t += 'Waktu     : ' + trx.waktu + '\n';
+  t += 'No   : ' + trx.id +
+       '  Tgl: ' + fmtTanggal(trx.tanggal) + '\n';
 
-  t += 'Petani    : ' + trx.namaPetani + '\n';
-  t += 'No. Urut  : ' + trx.noUrut + '\n';
-  t += 'Status    : ' + (trx.statusBayar || 'LUNAS') + '\n';
+  t += 'Nama : ' + trx.namaPetani +
+       '  Angg: ' + trx.noUrut + '\n';
 
   t += garis + '\n';
-  t += 'RINCIAN PEMBELIAN:\n';
 
-  [
-    ['Urea', trx.urea, hU],
-    ['Phonska', trx.phonska, hP],
-    ['Organik', trx.organik, hO]
-  ].forEach(([nm, qty, hrg]) => {
-    qty = Number(qty) || 0;
-    if (qty > 0) {
-      t += nm + '\n';
-      t += fmtNum(qty) + ' Sak x ' + fmtRp(hrg) + '\n';
-      t += kiriKanan('Subtotal:', fmtRp(qty * hrg)) + '\n';
-    }
-  });
+  t += 'PENGAMBILAN (SAK)\n';
 
-  t += garis + '\n';
-  t += kiriKanan('TOTAL BAYAR:', fmtRp(trx.totalBayar)) + '\n';
+  const urea = Number(trx.urea) || 0;
+  const phonska = Number(trx.phonska) || 0;
+  const organik = Number(trx.organik) || 0;
+
+  t += 'Urea: ' + urea +
+       ' | Phonska: ' + phonska + '\n';
+
+  t += 'Organik: ' + organik + '\n';
+
+  t += kiriKanan(
+    'TOTAL BAYAR:',
+    fmtRp(trx.totalBayar)
+  ) + '\n';
 
   if (petani) {
     t += garis + '\n';
-    t += 'INFO JATAH & SISA KUOTA:\n';
-    t += 'Pupuk | Jatah | Diambil | Sisa\n';
+    t += 'KUOTA (SAK)\n';
 
-    [
-      ['Urea', petani.kuotaUrea, ambilTotal.urea, sisaU],
-      ['Phonska', petani.kuotaPhonska, ambilTotal.phonska, sisaP],
-      ['Organik', petani.kuotaOrganik, ambilTotal.organik, sisaO]
-    ].forEach(([nama, jatah, diambil, sisa]) => {
-      t += nama + ':\n';
-      t += 'Jatah   : ' + fmtNum(jatah) + ' Sak\n';
-      t += 'Diambil : ' + fmtNum(diambil) + ' Sak\n';
-      t += 'SISA    : ' + fmtNum(sisa) + ' Sak\n';
-    });
+    const lebarNama = 9;
+    const lebarAngka = 7;
 
-    t += '*Sisa kuota berlaku untuk tahun berjalan.\n';
-  }
+    const header =
+      ''.padEnd(lebarNama) +
+      'Jatah'.padStart(lebarAngka) +
+      'Ambil'.padStart(lebarAngka) +
+      'Sisa'.padStart(lebarAngka);
 
-  if (trx.catatan) {
-    t += garis + '\n';
-    t += 'Catatan: ' + trx.catatan + '\n';
+    t += header + '\n';
+
+    const barisKuota = (nama, jatah, ambil) => {
+      const sisa = Math.max(0, Number(jatah) - Number(ambil));
+
+      return (
+        nama.padEnd(lebarNama) +
+        fmtNum(jatah).padStart(lebarAngka) +
+        fmtNum(ambil).padStart(lebarAngka) +
+        fmtNum(sisa).padStart(lebarAngka) +
+        '\n'
+      );
+    };
+
+    t += barisKuota(
+      'Urea',
+      petani.kuotaUrea,
+      ambilTotal.urea
+    );
+
+    t += barisKuota(
+      'Phonska',
+      petani.kuotaPhonska,
+      ambilTotal.phonska
+    );
+
+    t += barisKuota(
+      'Organik',
+      petani.kuotaOrganik,
+      ambilTotal.organik
+    );
   }
 
   t += garis + '\n';
-  t += tengah('*** TERIMA KASIH ***') + '\n\n\n\n';
+  t += tengah('TERIMA KASIH') + '\n\n\n';
 
   return t;
 }
