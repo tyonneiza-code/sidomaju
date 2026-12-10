@@ -2132,45 +2132,89 @@
       return kiri + ' '.repeat(spasi) + kanan;
     }
 
-    function buatStrukTeks(trx) {
-      const garis = '-'.repeat(LEBAR_KERTAS);
-      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(trx.noUrut));
-      const ambil = getPengambilanPetani(trx.noUrut);
-      const h = appState.pengaturan.hargaSak;
-      const hU = Number(trx.hargaUrea) || h.urea;
-      const hP = Number(trx.hargaPhonska) || h.phonska;
-      const hO = Number(trx.hargaOrganik) || h.organik;
+    
+function buatStrukTeks(trx) {
+  const garis = '-'.repeat(LEBAR_KERTAS);
+  const petani = appState.anggota.find(
+    a => Number(a.noUrut) === Number(trx.noUrut)
+  );
+  const ambilTotal = getPengambilanPetani(trx.noUrut);
+  const h = appState.pengaturan.hargaSak;
 
-      let t = '';
-      t += tengah('KELOMPOK TANI SIDO MAJU') + '\n';
-      t += tengah(appState.pengaturan.alamat || 'Desa Sido Maju') + '\n';
-      t += garis + '\n';
-      t += kiriKanan('No', trx.id) + '\n';
-      t += kiriKanan('Tgl', trx.tanggal) + '\n';
-      t += kiriKanan('Petani', '#' + trx.noUrut + ' ' + trx.namaPetani).slice(0, 60) + '\n';
-      t += garis + '\n';
-      [['Urea', trx.urea, hU], ['Phonska', trx.phonska, hP], ['Organik', trx.organik, hO]].forEach(([nm, qty, hrg]) => {
-        qty = Number(qty) || 0;
-        if (qty > 0) {
-          t += nm + ' ' + fmtNum(qty) + ' sak x ' + fmtRp(hrg) + '\n';
-          t += kiriKanan('', fmtRp(qty * hrg)) + '\n';
-        }
-      });
-      t += garis + '\n';
-      t += kiriKanan('TOTAL', fmtRp(trx.totalBayar)) + '\n';
-      t += kiriKanan('Status', trx.statusBayar || 'LUNAS') + '\n';
-      if (petani) {
-        t += garis + '\n';
-        t += 'SISA KUOTA TAHUN INI:\n';
-        t += kiriKanan('Urea', fmtNum(Math.max(0, petani.kuotaUrea - ambil.urea)) + ' sak') + '\n';
-        t += kiriKanan('Phonska', fmtNum(Math.max(0, petani.kuotaPhonska - ambil.phonska)) + ' sak') + '\n';
-        t += kiriKanan('Organik', fmtNum(Math.max(0, petani.kuotaOrganik - ambil.organik)) + ' sak') + '\n';
-      }
-      if (trx.catatan) t += 'Catatan: ' + trx.catatan + '\n';
-      t += garis + '\n';
-      t += tengah('*** TERIMA KASIH ***') + '\n\n\n\n';
-      return t;
+  const hU = Number(trx.hargaUrea) || h.urea;
+  const hP = Number(trx.hargaPhonska) || h.phonska;
+  const hO = Number(trx.hargaOrganik) || h.organik;
+
+  const sisaU = petani
+    ? Math.max(0, petani.kuotaUrea - ambilTotal.urea) : 0;
+  const sisaP = petani
+    ? Math.max(0, petani.kuotaPhonska - ambilTotal.phonska) : 0;
+  const sisaO = petani
+    ? Math.max(0, petani.kuotaOrganik - ambilTotal.organik) : 0;
+
+  let t = '';
+
+  t += tengah('KELOMPOK TANI SIDO MAJU') + '\n';
+  t += tengah(appState.pengaturan.alamat || 'Desa Sido Maju') + '\n';
+  t += tengah('STRUK BUKTI PENGAMBILAN PUPUK') + '\n';
+  t += garis + '\n';
+
+  t += 'No. Struk : ' + trx.id + '\n';
+  t += 'Tanggal   : ' + fmtTanggal(trx.tanggal) + '\n';
+  if (trx.waktu) t += 'Waktu     : ' + trx.waktu + '\n';
+
+  t += 'Petani    : ' + trx.namaPetani + '\n';
+  t += 'No. Urut  : ' + trx.noUrut + '\n';
+  t += 'Status    : ' + (trx.statusBayar || 'LUNAS') + '\n';
+
+  t += garis + '\n';
+  t += 'RINCIAN PEMBELIAN:\n';
+
+  [
+    ['Urea', trx.urea, hU],
+    ['Phonska', trx.phonska, hP],
+    ['Organik', trx.organik, hO]
+  ].forEach(([nm, qty, hrg]) => {
+    qty = Number(qty) || 0;
+    if (qty > 0) {
+      t += nm + '\n';
+      t += fmtNum(qty) + ' Sak x ' + fmtRp(hrg) + '\n';
+      t += kiriKanan('Subtotal:', fmtRp(qty * hrg)) + '\n';
     }
+  });
+
+  t += garis + '\n';
+  t += kiriKanan('TOTAL BAYAR:', fmtRp(trx.totalBayar)) + '\n';
+
+  if (petani) {
+    t += garis + '\n';
+    t += 'INFO JATAH & SISA KUOTA:\n';
+    t += 'Pupuk | Jatah | Diambil | Sisa\n';
+
+    [
+      ['Urea', petani.kuotaUrea, ambilTotal.urea, sisaU],
+      ['Phonska', petani.kuotaPhonska, ambilTotal.phonska, sisaP],
+      ['Organik', petani.kuotaOrganik, ambilTotal.organik, sisaO]
+    ].forEach(([nama, jatah, diambil, sisa]) => {
+      t += nama + ':\n';
+      t += 'Jatah   : ' + fmtNum(jatah) + ' Sak\n';
+      t += 'Diambil : ' + fmtNum(diambil) + ' Sak\n';
+      t += 'SISA    : ' + fmtNum(sisa) + ' Sak\n';
+    });
+
+    t += '*Sisa kuota berlaku untuk tahun berjalan.\n';
+  }
+
+  if (trx.catatan) {
+    t += garis + '\n';
+    t += 'Catatan: ' + trx.catatan + '\n';
+  }
+
+  t += garis + '\n';
+  t += tengah('*** TERIMA KASIH ***') + '\n\n\n\n';
+
+  return t;
+}
 
     function cetakViaRawBT() {
       const trx = appState.transaksi.find(t => t.id === activeStrukIdForWa);
