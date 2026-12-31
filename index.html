@@ -330,6 +330,13 @@
           </div>
         </div>
       </div>
+    
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <h2 class="text-base font-extrabold text-slate-800">Belum Menebus pada Tanggal Terpilih (<span id="belum-jumlah">0</span>)</h2>
+        <p class="text-xs text-slate-500 mb-3">Anggota yang masih punya sisa kuota dan belum ada transaksi pada tanggal di atas.</p>
+        <input id="belum-cari" oninput="renderBelum()" placeholder="Cari nama / nomor" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mb-3">
+        <ul id="belum-list" class="max-h-96 overflow-y-auto divide-y divide-slate-100 text-sm"></ul>
+      </div>
     </section>
 
     <!-- TAB 2: TRANSAKSI BARU (INPUT CEPAT & SCAN QR) -->
@@ -946,40 +953,7 @@
         hargaSak: { urea: 112500, phonska: 115000, organik: 40000 }
       },
       anggota: generateDefaultAnggota(),
-      transaksi: [
-        {
-          id: 'TRX-001',
-          tanggal: todayStr,
-          waktu: '08:30',
-          noUrut: 1,
-          namaPetani: 'Bpk. H. Marsudi (Ketua)',
-          urea: 2,
-          phonska: 3,
-          organik: 2,
-          hargaUrea: 112500,
-          hargaPhonska: 115000,
-          hargaOrganik: 40000,
-          totalBayar: (2 * 112500) + (3 * 115000) + (2 * 40000),
-          statusBayar: 'LUNAS',
-          catatan: 'Pengambilan tahap 1 tunai'
-        },
-        {
-          id: 'TRX-002',
-          tanggal: todayStr,
-          waktu: '09:45',
-          noUrut: 2,
-          namaPetani: 'Bpk. Sugeng Riyadi (Sekretaris)',
-          urea: 2,
-          phonska: 2,
-          organik: 1,
-          hargaUrea: 112500,
-          hargaPhonska: 115000,
-          hargaOrganik: 40000,
-          totalBayar: (2 * 112500) + (2 * 115000) + (1 * 40000),
-          statusBayar: 'LUNAS',
-          catatan: 'Input cepat nomor urut 2'
-        }
-      ]
+      transaksi: []
     };
 
     let appState = loadData();
@@ -2534,6 +2508,100 @@ function buatStrukTeks(trx) {
         toast.style.transform = 'translateY(-10px)';
         setTimeout(() => toast.remove(), 300);
       }, 3500);
+    }
+  </script>
+
+  <div id="login-box" style="display:none;position:fixed;inset:0;z-index:9999;background:#14532d;align-items:center;justify-content:center;padding:20px">
+    <div style="background:#fff;border-radius:16px;padding:20px;width:100%;max-width:320px">
+      <b>Masuk Pengurus</b>
+      <input id="login-email" type="email" placeholder="Email" style="display:block;width:100%;border:1px solid #ccc;border-radius:8px;padding:10px;margin-top:10px">
+      <input id="login-pass" type="password" placeholder="Kata sandi" style="display:block;width:100%;border:1px solid #ccc;border-radius:8px;padding:10px;margin-top:8px">
+      <button onclick="masuk()" style="width:100%;background:#15803d;color:#fff;border-radius:8px;padding:10px;margin-top:10px">Masuk</button>
+      <p id="login-info" style="font-size:12px;margin-top:8px"></p>
+    </div>
+  </div>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script>
+    // ===== DAFTAR BELUM MENEBUS =====
+    function renderBelum() {
+      const tgl = document.getElementById('dashboard-filter-date').value || getTodayDateString();
+      const cari = document.getElementById('belum-cari').value.toLowerCase();
+      const sudah = new Set(appState.transaksi.filter(t => t.tanggal === tgl).map(t => Number(t.noUrut)));
+      const data = appState.anggota.map(p => {
+        const x = getPengambilanPetani(p.noUrut);
+        return { p, u: Math.max(0, p.kuotaUrea - x.urea), f: Math.max(0, p.kuotaPhonska - x.phonska), o: Math.max(0, p.kuotaOrganik - x.organik) };
+      }).filter(r => !sudah.has(Number(r.p.noUrut)) && r.u + r.f + r.o > 0);
+      document.getElementById('belum-jumlah').textContent = data.length;
+      const ul = document.getElementById('belum-list');
+      ul.textContent = '';
+      data.filter(r => (r.p.noUrut + ' ' + r.p.nama).toLowerCase().includes(cari)).forEach(r => {
+        const li = document.createElement('li');
+        li.className = 'py-2';
+        li.textContent = `${r.p.noUrut}. ${r.p.nama} — sisa Urea ${fmtNum(r.u)}, Phonska ${fmtNum(r.f)}, Organik ${fmtNum(r.o)}`;
+        ul.appendChild(li);
+      });
+    }
+    const updateHarianAsli = updateDashboardHarian;
+    updateDashboardHarian = function () { updateHarianAsli(); renderBelum(); };
+
+    // ===== SINKRONISASI ANTAR HP (tempel konfigurasi Firebase di sini) =====
+    const firebaseConfig = {
+      apiKey: 'AIzaSyBhj6SAzvWjcYlUoZdWVbfJsi5Yx6oxNfg',
+      authDomain: 'sidomaju-379fa.firebaseapp.com',
+      databaseURL: 'https://sidomaju-379fa-default-rtdb.asia-southeast1.firebasedatabase.app',
+      projectId: 'sidomaju-379fa',
+      appId: '1:709532904466:web:93d1da89811bf6f16ffccb'
+    };
+    let dbRef = null, dasar = null;
+
+    function ratakan(st) {
+      const m = {};
+      Object.entries(st.pengaturan).forEach(([k, v]) => m['pengaturan/' + k] = JSON.stringify(v));
+      st.anggota.forEach(a => m['anggota/a' + a.noUrut] = JSON.stringify(a));
+      st.transaksi.forEach(t => m['transaksi/' + t.id] = JSON.stringify(t));
+      return m;
+    }
+    const simpanLokal = saveData;
+    saveData = function () {
+      simpanLokal();
+      if (!dbRef || !dasar) return;
+      const baru = ratakan(appState), ubah = {};
+      for (const k in baru) if (baru[k] !== dasar[k]) ubah[k] = JSON.parse(baru[k]);
+      for (const k in dasar) if (!(k in baru)) ubah[k] = null;
+      dasar = baru;
+      if (Object.keys(ubah).length) dbRef.update(ubah).catch(() => showToast('Gagal mengirim data ke server.', 'error'));
+    };
+    function mulaiSinkron() {
+      dbRef = firebase.database().ref('sidomaju');
+      dbRef.on('value', snap => {
+        const d = snap.val();
+        if (!d) { dasar = {}; saveData(); }
+        else {
+          if (!dasar) localStorage.setItem(STORAGE_KEY + '_cadangan', JSON.stringify(appState));
+          appState = {
+            pengaturan: d.pengaturan || defaultData.pengaturan,
+            anggota: Object.values(d.anggota || {}).sort((a, b) => a.noUrut - b.noUrut),
+            transaksi: Object.values(d.transaksi || {}).sort((a, b) => (b.tanggal + b.waktu).localeCompare(a.tanggal + a.waktu))
+          };
+          dasar = ratakan(appState);
+          simpanLokal();
+        }
+        const pilih = document.querySelector('#tab-transaksi select'), nilai = pilih && pilih.value;
+        refreshAllUI();
+        if (nilai) { pilih.value = nilai; onSelectPetaniChange(); }
+        document.getElementById('login-box').style.display = 'none';
+      }, () => { document.getElementById('login-info').textContent = 'Akun ini tidak diizinkan.'; document.getElementById('login-box').style.display = 'flex'; });
+    }
+    function masuk() {
+      firebase.auth().signInWithEmailAndPassword(document.getElementById('login-email').value, document.getElementById('login-pass').value)
+        .catch(() => document.getElementById('login-info').textContent = 'Email/sandi salah atau tidak ada internet.');
+    }
+    if (firebaseConfig.apiKey) {
+      firebase.initializeApp(firebaseConfig);
+      document.getElementById('login-box').style.display = 'flex';
+      firebase.auth().onAuthStateChanged(u => { if (u) mulaiSinkron(); });
     }
   </script>
 </body>
