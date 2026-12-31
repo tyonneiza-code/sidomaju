@@ -1,0 +1,2549 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Distribusi & Penjualan Pupuk Bersubsidi — Kelompok Tani Sido Maju</title>
+  <meta name="claude:search" content="Aplikasi web untuk Kelompok Tani Sido Maju: mencatat distribusi dan penjualan pupuk bersubsidi (Urea, Phonska, Organik), data anggota, kartu QR petani, laporan harian, serta stok dan harga gudang. Tampilan hijau dengan beberapa tab, mirip aplikasi kasir atau POS." />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- QRCode.js untuk Generate QR Code Petani -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Html5-QRCode untuk Scan QR Code via Kamera HP/Laptop -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- SheetJS (XLSX) untuk Download Template & Upload Excel (.xlsx / .csv) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            tani: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              200: '#bbf7d0',
+              300: '#86efac',
+              400: '#4ade80',
+              500: '#22c55e',
+              600: '#16a34a',
+              700: '#15803d',
+              800: '#166534',
+              900: '#14532d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f3f7f4;
+    }
+
+    @media print {
+      body > *:not(#modal-print) { display: none !important; }
+      html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; }
+      #modal-print { position: static !important; display: block !important; padding: 0 !important; overflow: visible !important; background: #fff !important; backdrop-filter: none !important; }
+      #modal-print > div { margin: 0 !important; max-width: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; }
+      #print-area { width: 100%; max-height: none !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; }
+      .no-print {
+        display: none !important;
+      }
+      .print-grid-cards {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 16px !important;
+      }
+      .qr-card-item {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+
+    .qr-box img, .qr-box canvas {
+      margin: 0 auto;
+      display: block;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header & Navigasi -->
+  <header class="bg-gradient-to-r from-tani-900 via-tani-800 to-emerald-700 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center border border-white/25 shrink-0 shadow-inner">
+            <i class="fa-solid fa-seedling text-2xl text-tani-200"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-xl font-extrabold tracking-tight leading-tight">KELOMPOK TANI SIDO MAJU</h1>
+              <span id="header-badge-anggota" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400 text-slate-900 shadow-2xs">
+                250 ANGGOTA • SAK & QR
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-tani-100/90 mt-0.5">Sistem Distribusi & Penjualan Pupuk Bersubsidi (Urea, Phonska, Organik)</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 self-end md:self-auto">
+          <button onclick="switchTab('transaksi')" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs sm:text-sm font-extrabold shadow-sm transition">
+            <i class="fa-solid fa-bolt"></i>
+            <span>Input No. / Jual Pupuk</span>
+          </button>
+          <button onclick="openBackupModal()" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition border border-white/20" title="Cadangkan / Pulihkan Data">
+            <i class="fa-solid fa-database"></i>
+            <span class="hidden sm:inline">Backup</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Tab Utama -->
+      <nav class="flex gap-1.5 mt-4 overflow-x-auto pb-1" aria-label="Tabs">
+        <button onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition bg-white text-tani-800 shadow-sm">
+          <i class="fa-solid fa-chart-line"></i>
+          <span>Dashboard & Penjualan Harian</span>
+        </button>
+        <button onclick="switchTab('transaksi')" id="tab-btn-transaksi" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-tani-100 hover:bg-white/10">
+          <i class="fa-solid fa-cart-plus"></i>
+          <span>Transaksi Baru (Input Cepat / QR)</span>
+        </button>
+        <button onclick="switchTab('anggota')" id="tab-btn-anggota" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-tani-100 hover:bg-white/10">
+          <i class="fa-solid fa-id-card"></i>
+          <span>Data Anggota, Excel & Kartu QR</span>
+          <span id="badge-anggota-count" class="px-2 py-0.5 text-xs rounded-full bg-tani-950/60 text-white">250</span>
+        </button>
+        <button onclick="switchTab('laporan')" id="tab-btn-laporan" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-tani-100 hover:bg-white/10">
+          <i class="fa-solid fa-file-invoice-dollar"></i>
+          <span>Laporan & Rekap Harian</span>
+          <span id="badge-transaksi-count" class="px-2 py-0.5 text-xs rounded-full bg-tani-950/60 text-white">0</span>
+        </button>
+        <button onclick="switchTab('pengaturan')" id="tab-btn-pengaturan" class="tab-btn flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-tani-100 hover:bg-white/10">
+          <i class="fa-solid fa-sliders"></i>
+          <span>Stok Gudang & Harga</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Konten Utama -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- TAB 1: DASHBOARD & PENJUALAN HARIAN -->
+    <section id="tab-dashboard" class="tab-content space-y-6">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-800">Rekap Penjualan & Pupuk Terjual Per Hari</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Pilih tanggal untuk memantau jumlah pupuk terjual (Sak) dan pemasukan pada hari tersebut</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="dashboard-filter-date" class="text-xs font-bold text-slate-600 uppercase">Tanggal:</label>
+            <input type="date" id="dashboard-filter-date" onchange="updateDashboardHarian()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-tani-800 bg-tani-50/50 focus:border-tani-600 focus:outline-none" />
+            <button onclick="setDashboardToday()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+              Hari Ini
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-pink-50 to-white border border-pink-200/80">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-pink-700 uppercase">Urea Terjual</span>
+              <i class="fa-solid fa-sack-xmark text-pink-500"></i>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1.5">
+              <span id="harian-urea-sak" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+              <span class="text-xs font-bold text-slate-500">Sak</span>
+            </div>
+            <div id="harian-urea-rp" class="mt-1 text-xs font-semibold text-pink-700">Rp 0</div>
+          </div>
+
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-amber-50 to-white border border-amber-200/80">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-amber-700 uppercase">Phonska Terjual</span>
+              <i class="fa-solid fa-sack-dollar text-amber-500"></i>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1.5">
+              <span id="harian-phonska-sak" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+              <span class="text-xs font-bold text-slate-500">Sak</span>
+            </div>
+            <div id="harian-phonska-rp" class="mt-1 text-xs font-semibold text-amber-700">Rp 0</div>
+          </div>
+
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-tani-50 to-white border border-tani-200/80">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-tani-700 uppercase">Organik Terjual</span>
+              <i class="fa-solid fa-leaf text-tani-600"></i>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1.5">
+              <span id="harian-organik-sak" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+              <span class="text-xs font-bold text-slate-500">Sak</span>
+            </div>
+            <div id="harian-organik-rp" class="mt-1 text-xs font-semibold text-tani-700">Rp 0</div>
+          </div>
+
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-tani-800 to-emerald-700 text-white shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-tani-100 uppercase">Total Penjualan</span>
+              <span id="harian-trx-count" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/20">0 Trx</span>
+            </div>
+            <div id="harian-total-rp" class="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight">Rp 0</div>
+            <div class="mt-1 text-xs text-tani-100 font-medium">
+              Total Keluar: <strong id="harian-total-sak" class="text-white">0</strong> Sak
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sisa Stok Gudang -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-warehouse text-tani-700"></i>
+            <span>Posisi Stok Gudang Kelompok Tani Sido Maju (Satuan Sak)</span>
+          </h2>
+          <button onclick="switchTab('pengaturan')" class="text-xs font-bold text-tani-700 hover:underline">
+            + Tambah / Atur Stok & Harga
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-pink-50 text-pink-700 border border-pink-200">
+                  PUPUK UREA • <span id="disp-harga-urea">Rp 112.500</span>/Sak
+                </span>
+                <div class="mt-3 flex items-baseline gap-2">
+                  <span id="stok-sisa-urea" class="text-3xl font-extrabold text-slate-800">0</span>
+                  <span class="text-sm font-semibold text-slate-500">Sak tersisa</span>
+                </div>
+              </div>
+              <div class="w-11 h-11 rounded-2xl bg-pink-50 text-pink-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-cubes-stacked"></i>
+              </div>
+            </div>
+            <div class="mt-4 space-y-1.5">
+              <div class="flex justify-between text-xs font-medium text-slate-600">
+                <span>Terjual: <strong id="stok-keluar-urea" class="text-slate-800">0</strong> Sak</span>
+                <span>Alokasi: <strong id="stok-awal-urea" class="text-slate-800">0</strong> Sak</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div id="bar-urea" class="bg-pink-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                  PUPUK PHONSKA • <span id="disp-harga-phonska">Rp 115.000</span>/Sak
+                </span>
+                <div class="mt-3 flex items-baseline gap-2">
+                  <span id="stok-sisa-phonska" class="text-3xl font-extrabold text-slate-800">0</span>
+                  <span class="text-sm font-semibold text-slate-500">Sak tersisa</span>
+                </div>
+              </div>
+              <div class="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-cubes-stacked"></i>
+              </div>
+            </div>
+            <div class="mt-4 space-y-1.5">
+              <div class="flex justify-between text-xs font-medium text-slate-600">
+                <span>Terjual: <strong id="stok-keluar-phonska" class="text-slate-800">0</strong> Sak</span>
+                <span>Alokasi: <strong id="stok-awal-phonska" class="text-slate-800">0</strong> Sak</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div id="bar-phonska" class="bg-amber-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-tani-50 text-tani-700 border border-tani-200">
+                  PUPUK ORGANIK • <span id="disp-harga-organik">Rp 40.000</span>/Sak
+                </span>
+                <div class="mt-3 flex items-baseline gap-2">
+                  <span id="stok-sisa-organik" class="text-3xl font-extrabold text-slate-800">0</span>
+                  <span class="text-sm font-semibold text-slate-500">Sak tersisa</span>
+                </div>
+              </div>
+              <div class="w-11 h-11 rounded-2xl bg-tani-50 text-tani-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-leaf"></i>
+              </div>
+            </div>
+            <div class="mt-4 space-y-1.5">
+              <div class="flex justify-between text-xs font-medium text-slate-600">
+                <span>Terjual: <strong id="stok-keluar-organik" class="text-slate-800">0</strong> Sak</span>
+                <span>Alokasi: <strong id="stok-awal-organik" class="text-slate-800">0</strong> Sak</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div id="bar-organik" class="bg-tani-600 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <h2 class="text-base font-extrabold text-slate-800">Belum Menebus pada Tanggal Terpilih (<span id="belum-jumlah">0</span>)</h2>
+        <p class="text-xs text-slate-500 mb-3">Anggota yang masih punya sisa kuota dan belum ada transaksi pada tanggal di atas.</p>
+        <input id="belum-cari" oninput="renderBelum()" placeholder="Cari nama / nomor" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mb-3">
+        <ul id="belum-list" class="max-h-96 overflow-y-auto divide-y divide-slate-100 text-sm"></ul>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRANSAKSI BARU (INPUT CEPAT & SCAN QR) -->
+    <section id="tab-transaksi" class="tab-content hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+            <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
+              <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-bolt"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-800">Input Cepat No. Anggota (1–250)</h2>
+                <p class="text-xs text-slate-500">Mulus di semua browser HP tanpa kendala izin kamera</p>
+              </div>
+            </div>
+
+            <div class="mt-4 space-y-4">
+              <div class="p-4 rounded-2xl bg-tani-50/70 border border-tani-200">
+                <label for="quick-kode-petani" class="block text-xs font-extrabold text-tani-900 uppercase mb-1.5">
+                  Ketik Nomor Urut Anggota (1 s.d. 250)
+                </label>
+                <div class="flex gap-2">
+                  <input type="number" id="quick-kode-petani" min="1" max="999" inputmode="numeric" onkeyup="handleQuickKodeInput(event)" placeholder="Contoh: 15" class="flex-1 rounded-xl border-2 border-tani-400 bg-white px-4 py-3 text-lg font-extrabold text-slate-900 focus:border-tani-700 focus:outline-none" />
+                  <button type="button" onclick="cariPetaniByKode()" class="px-5 py-3 rounded-xl bg-tani-700 hover:bg-tani-800 text-white text-sm font-extrabold shadow-xs transition">
+                    Pilih
+                  </button>
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-slate-100">
+                <div class="text-[11px] font-bold text-slate-400 uppercase mb-2">Opsi Kamera Scan QR Kartu Petani:</div>
+                <div id="qr-scanner-wrapper" class="hidden rounded-2xl overflow-hidden border-2 border-tani-600 bg-slate-900 relative mb-2">
+                  <div id="qr-reader" class="w-full"></div>
+                  <button type="button" onclick="stopQrScanner()" class="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-stop-circle"></i> Matikan Kamera Scanner
+                  </button>
+                </div>
+
+                <button type="button" id="btn-start-scan" onclick="startQrScanner()" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow-2xs transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-camera text-amber-300"></i>
+                  <span>Buka Kamera Scan QR (Opsional)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="card-detail-petani-trx" class="hidden bg-gradient-to-br from-tani-800 to-emerald-800 text-white rounded-2xl p-5 shadow-md">
+            <div class="flex items-start justify-between">
+              <div>
+                <span id="trx-petani-badge-id" class="px-2.5 py-0.5 rounded-md bg-amber-400 text-slate-900 font-mono text-xs font-extrabold">No. 1</span>
+                <h3 id="trx-petani-nama" class="text-lg font-extrabold mt-1.5">Nama Petani</h3>
+                <p id="trx-petani-info" class="text-xs text-tani-100 mt-0.5">Terdaftar</p>
+              </div>
+              <button type="button" onclick="lihatKartuQrPetani(document.getElementById('select-petani').value)" class="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1">
+                <i class="fa-solid fa-qrcode"></i> Kartu
+              </button>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-white/15">
+              <div class="text-xs font-semibold text-tani-100 mb-2">Hak Tahunan & Sisa Kuota Pupuk (Sak):</div>
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-white/10 backdrop-blur-xs rounded-xl p-2.5 border border-white/15">
+                  <div class="text-[11px] font-bold text-pink-200">UREA</div>
+                  <div class="text-lg font-extrabold"><span id="sisa-kuota-urea">0</span> <span class="text-xs font-normal">Sak</span></div>
+                  <div class="text-[10px] text-tani-200">Hak: <span id="hak-kuota-urea">0</span> Sak</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-xs rounded-xl p-2.5 border border-white/15">
+                  <div class="text-[11px] font-bold text-amber-200">PHONSKA</div>
+                  <div class="text-lg font-extrabold"><span id="sisa-kuota-phonska">0</span> <span class="text-xs font-normal">Sak</span></div>
+                  <div class="text-[10px] text-tani-200">Hak: <span id="hak-kuota-phonska">0</span> Sak</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-xs rounded-xl p-2.5 border border-white/15">
+                  <div class="text-[11px] font-bold text-tani-200">ORGANIK</div>
+                  <div class="text-lg font-extrabold"><span id="sisa-kuota-organik">0</span> <span class="text-xs font-normal">Sak</span></div>
+                  <div class="text-[10px] text-tani-200">Hak: <span id="hak-kuota-organik">0</span> Sak</div>
+                </div>
+              </div>
+              <button type="button" onclick="isiSesuaiSisaKuota()" class="mt-3 w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-extrabold transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Ambil Semua Sisa Kuota Petani Ini
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-tani-100 text-tani-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+              </div>
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-800">Form Penjualan & Pengambilan Pupuk</h2>
+                <p class="text-xs text-slate-500">Pilih petani, masukkan jumlah sak, dan cetak struk bukti</p>
+              </div>
+            </div>
+          </div>
+
+          <form id="form-penyaluran" onsubmit="handleSimpanPenyaluran(event)" class="mt-5 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+              <div class="sm:col-span-8">
+                <label for="select-petani" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                  Nama Petani / No. Urut <span class="text-red-500">*</span>
+                </label>
+                <select id="select-petani" onchange="onSelectPetaniChange()" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-tani-600 focus:outline-none focus:ring-2 focus:ring-tani-500/20">
+                  <option value="">-- Pilih No. Urut / Nama Petani --</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-4">
+                <label for="input-tanggal" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                  Tanggal Transaksi
+                </label>
+                <input type="date" id="input-tanggal" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-tani-600 focus:outline-none" />
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+              <div class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                Jumlah Pupuk yang Dibeli / Diambil (Satuan Sak)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="bg-white p-3 rounded-xl border border-pink-200">
+                  <div class="flex justify-between items-center mb-1">
+                    <label for="ambil-urea" class="text-xs font-extrabold text-pink-700">UREA (Sak)</label>
+                    <span id="label-harga-urea-form" class="text-[11px] text-slate-500">@Rp 112.500</span>
+                  </div>
+                  <input type="number" id="ambil-urea" oninput="hitungTotalBayar()" min="0" step="0.5" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-extrabold text-slate-900 focus:border-pink-500 focus:outline-none" />
+                  <div id="subtotal-urea-form" class="mt-1 text-right text-xs font-semibold text-pink-700">Rp 0</div>
+                </div>
+
+                <div class="bg-white p-3 rounded-xl border border-amber-200">
+                  <div class="flex justify-between items-center mb-1">
+                    <label for="ambil-phonska" class="text-xs font-extrabold text-amber-700">PHONSKA (Sak)</label>
+                    <span id="label-harga-phonska-form" class="text-[11px] text-slate-500">@Rp 115.000</span>
+                  </div>
+                  <input type="number" id="ambil-phonska" oninput="hitungTotalBayar()" min="0" step="0.5" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-extrabold text-slate-900 focus:border-amber-500 focus:outline-none" />
+                  <div id="subtotal-phonska-form" class="mt-1 text-right text-xs font-semibold text-amber-700">Rp 0</div>
+                </div>
+
+                <div class="bg-white p-3 rounded-xl border border-tani-200">
+                  <div class="flex justify-between items-center mb-1">
+                    <label for="ambil-organik" class="text-xs font-extrabold text-tani-700">ORGANIK (Sak)</label>
+                    <span id="label-harga-organik-form" class="text-[11px] text-slate-500">@Rp 40.000</span>
+                  </div>
+                  <input type="number" id="ambil-organik" oninput="hitungTotalBayar()" min="0" step="0.5" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-extrabold text-slate-900 focus:border-tani-600 focus:outline-none" />
+                  <div id="subtotal-organik-form" class="mt-1 text-right text-xs font-semibold text-tani-700">Rp 0</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center bg-tani-50 border border-tani-200 rounded-2xl p-4">
+              <div class="sm:col-span-7">
+                <div class="text-xs font-bold text-tani-800 uppercase">Total Tagihan Tebusan Pupuk</div>
+                <div id="total-bayar-form" class="text-2xl sm:text-3xl font-extrabold text-tani-900 mt-0.5">Rp 0</div>
+                <div class="text-xs text-tani-700 mt-0.5">Total Kuantitas: <strong id="total-sak-form">0</strong> Sak</div>
+              </div>
+              <div class="sm:col-span-5">
+                <label for="input-status-bayar" class="block text-xs font-bold text-slate-700 uppercase mb-1">Status Pembayaran</label>
+                <select id="input-status-bayar" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 focus:border-tani-600 focus:outline-none">
+                  <option value="LUNAS">LUNAS (Tunai / Transfer)</option>
+                  <option value="TEMPO">TEMPO / BAYAR PANEN</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="input-catatan" class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                Catatan / Keterangan (Opsional)
+              </label>
+              <input type="text" id="input-catatan" placeholder="Misal: Diambil sendiri, lunas tunai..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-tani-600 focus:outline-none" />
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 pt-2">
+              <button type="submit" class="flex-1 py-3.5 px-4 rounded-xl bg-tani-600 hover:bg-tani-700 active:bg-tani-800 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-tani-600/20 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-receipt"></i>
+                <span>Simpan & Preview Struk</span>
+              </button>
+              <button type="button" onclick="handleSimpanDanCetakCepat(event)" class="flex-1 py-3.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-900 font-extrabold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-print"></i>
+                <span>Simpan & Cetak Cepat (Thermal)</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 3: DATA ANGGOTA, EXCEL, RESET & KARTU QR -->
+    <section id="tab-anggota" class="tab-content hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-800">Daftar Anggota Petani, Kuota Tahunan & Kartu QR</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Kelola data petani via Upload Excel/CSV, Reset fleksibel, atau input manual</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="downloadTemplateExcel()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold transition">
+              <i class="fa-solid fa-file-excel text-emerald-600"></i>
+              <span>Template Excel</span>
+            </button>
+            <label class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition">
+              <i class="fa-solid fa-file-arrow-up"></i>
+              <span>Upload Excel / CSV</span>
+              <input type="file" id="upload-excel-anggota" accept=".xlsx,.xls,.csv" onchange="handleUploadExcelAnggota(event)" class="hidden" />
+            </label>
+            <button onclick="openResetAnggotaModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-extrabold transition">
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>Reset Anggota</span>
+            </button>
+            <button onclick="cetakSemuaKartuQr()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-extrabold shadow-2xs transition">
+              <i class="fa-solid fa-id-card-clip"></i>
+              <span>Cetak Kartu QR</span>
+            </button>
+            <button onclick="openAnggotaModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-tani-600 hover:bg-tani-700 text-white text-xs font-bold shadow-sm transition">
+              <i class="fa-solid fa-user-plus"></i>
+              <span>Tambah Petani</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-7 relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input type="text" id="search-anggota" oninput="renderTabelAnggota()" placeholder="Cari nomor urut (1, 2...), nama petani..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-tani-600 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-5">
+            <select id="filter-status-anggota" onchange="renderTabelAnggota()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 bg-white focus:border-tani-600 focus:outline-none">
+              <option value="ALL">Semua Status Kuota</option>
+              <option value="BELUM">Belum Ambil Sama Sekali</option>
+              <option value="SEBAGIAN">Sudah Ambil Sebagian</option>
+              <option value="LUNAS">Kuota Sudah Habis / Lunas</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase tracking-wider">
+                <th class="py-3.5 px-4 text-center">No. Urut</th>
+                <th class="py-3.5 px-4">Nama Petani</th>
+                <th class="py-3.5 px-4 text-center bg-pink-50/60 text-pink-800">Urea (Sak)<br><span class="text-[10px] font-normal normal-case">Ambil / Kuota/th</span></th>
+                <th class="py-3.5 px-4 text-center bg-amber-50/60 text-amber-800">Phonska (Sak)<br><span class="text-[10px] font-normal normal-case">Ambil / Kuota/th</span></th>
+                <th class="py-3.5 px-4 text-center bg-tani-50/60 text-tani-800">Organik (Sak)<br><span class="text-[10px] font-normal normal-case">Ambil / Kuota/th</span></th>
+                <th class="py-3.5 px-4 text-center">Kartu QR</th>
+                <th class="py-3.5 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-anggota" class="divide-y divide-slate-200 text-sm">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: LAPORAN & REKAPITULASI PENJUALAN PER HARI -->
+    <section id="tab-laporan" class="tab-content hidden space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-calendar-check text-tani-700"></i>
+              <span>Rekapitulasi Jumlah Pupuk Terjual Per Hari</span>
+            </h2>
+            <p class="text-xs text-slate-500">Ringkasan otomatis total sak terjual dan omzet per tanggal penjualan</p>
+          </div>
+          <button onclick="cetakLaporanRekap()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-tani-600 hover:bg-tani-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+            <i class="fa-solid fa-print"></i>
+            <span>Cetak Laporan Resmi (A4)</span>
+          </button>
+        </div>
+
+        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase">
+                <th class="py-3 px-4">Tanggal Penjualan</th>
+                <th class="py-3 px-4 text-center">Jml Transaksi</th>
+                <th class="py-3 px-4 text-center text-pink-700">Urea Terjual (Sak)</th>
+                <th class="py-3 px-4 text-center text-amber-700">Phonska Terjual (Sak)</th>
+                <th class="py-3 px-4 text-center text-tani-700">Organik Terjual (Sak)</th>
+                <th class="py-3 px-4 text-center">Total Sak</th>
+                <th class="py-3 px-4 text-right">Total Omzet (Rp)</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-rekap-harian" class="divide-y divide-slate-200 text-sm">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold text-slate-800">Log Seluruh Transaksi Penjualan / Pengambilan</h3>
+            <p class="text-xs text-slate-500">Cetak ulang struk bukti (lengkap info sisa kuota) atau unduh file Excel/CSV</p>
+          </div>
+          <button onclick="exportCSV()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs sm:text-sm font-bold transition">
+            <i class="fa-solid fa-file-excel"></i>
+            <span>Export Excel / CSV</span>
+          </button>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-6 relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input type="text" id="search-transaksi" oninput="renderTabelTransaksi()" placeholder="Cari nomor struk, No Urut, atau nama..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-tani-600 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-4">
+            <input type="date" id="filter-tanggal-transaksi" onchange="renderTabelTransaksi()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-700 focus:border-tani-600 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <button onclick="resetFilterTransaksi()" class="w-full py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-600 transition">
+              Reset Filter
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-600 uppercase">
+                <th class="py-3.5 px-4">No. Struk</th>
+                <th class="py-3.5 px-4">Tanggal</th>
+                <th class="py-3.5 px-4">Petani (No. Urut)</th>
+                <th class="py-3.5 px-4 text-center text-pink-700">Urea</th>
+                <th class="py-3.5 px-4 text-center text-amber-700">Phonska</th>
+                <th class="py-3.5 px-4 text-center text-tani-700">Organik</th>
+                <th class="py-3.5 px-4 text-right">Total (Rp)</th>
+                <th class="py-3.5 px-4 text-center">Status</th>
+                <th class="py-3.5 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-transaksi" class="divide-y divide-slate-200 text-sm">
+            </tbody>
+            <tfoot id="tfoot-transaksi" class="bg-slate-50 font-extrabold text-slate-800 border-t-2 border-slate-300 text-sm">
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: PENGATURAN STOK GUDANG & HARGA -->
+    <section id="tab-pengaturan" class="tab-content hidden">
+      <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 sm:p-8">
+        <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
+          <div class="w-11 h-11 rounded-2xl bg-tani-100 text-tani-700 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-sliders"></i>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-800">Pengaturan Stok Gudang & Harga Tebus Per Sak</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Sesuaikan total stok pupuk masuk (Sak) dan harga jual HET/tebus per sak (Rp)</p>
+          </div>
+        </div>
+
+        <form onsubmit="handleSimpanPengaturan(event)" class="mt-6 space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="p-4 rounded-2xl bg-pink-50/60 border border-pink-200 space-y-3">
+              <div class="font-extrabold text-pink-800 text-sm flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span> PUPUK UREA
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Total Stok Masuk (Sak)</label>
+                <input type="number" id="set-stok-urea" min="0" step="1" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-pink-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Harga Per Sak (Rp)</label>
+                <input type="number" id="set-harga-urea" min="0" step="500" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-pink-500 focus:outline-none" />
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 space-y-3">
+              <div class="font-extrabold text-amber-800 text-sm flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> PUPUK PHONSKA
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Total Stok Masuk (Sak)</label>
+                <input type="number" id="set-stok-phonska" min="0" step="1" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-amber-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Harga Per Sak (Rp)</label>
+                <input type="number" id="set-harga-phonska" min="0" step="500" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-amber-500 focus:outline-none" />
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-tani-50/60 border border-tani-200 space-y-3">
+              <div class="font-extrabold text-tani-800 text-sm flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-tani-600"></span> PUPUK ORGANIK
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Total Stok Masuk (Sak)</label>
+                <input type="number" id="set-stok-organik" min="0" step="1" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-tani-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Harga Per Sak (Rp)</label>
+                <input type="number" id="set-harga-organik" min="0" step="500" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold focus:border-tani-600 focus:outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <h3 class="text-xs font-extrabold uppercase text-slate-600">Identitas Kop Struk & Laporan</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Alamat / Desa Sekretariat</label>
+                <input type="text" id="set-alamat-poktan" placeholder="Desa Sido Maju, Kec. ..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-tani-600 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Ketua / Penanggung Jawab</label>
+                <input type="text" id="set-ketua-poktan" placeholder="Nama Ketua Kelompok Tani" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-tani-600 focus:outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="px-6 py-3 rounded-xl bg-tani-600 hover:bg-tani-700 text-white font-extrabold text-sm shadow-sm transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i>
+              <span>Simpan Pengaturan Stok & Harga</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>&copy; 2026 <strong>Kelompok Tani Sido Maju</strong> • Sistem Distribusi & Penjualan Pupuk Bersubsidi.</p>
+      <p>Penyimpanan lokal otomatis aktif.</p>
+    </div>
+  </footer>
+
+  <!-- MODAL 1: TAMBAH / EDIT ANGGOTA -->
+  <div id="modal-anggota" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-tani-800 text-white flex items-center justify-between">
+        <h3 id="modal-anggota-title" class="font-bold text-base">Tambah Petani Baru</h3>
+        <button onclick="closeModal('modal-anggota')" class="text-white/80 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <form id="form-anggota" onsubmit="handleSimpanAnggota(event)" class="p-6 space-y-4">
+        <input type="hidden" id="edit-anggota-nourut" />
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-1">
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">No. Urut</label>
+            <input type="number" id="anggota-nourut-input" readonly class="w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm font-bold text-tani-800 text-center" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap Petani <span class="text-red-500">*</span></label>
+            <input type="text" id="anggota-nama" required placeholder="Contoh: Bpk. Slamet" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold focus:border-tani-600 focus:outline-none" />
+          </div>
+        </div>
+        <div class="pt-2 border-t border-slate-100">
+          <label class="block text-xs font-extrabold text-slate-700 uppercase mb-2">Hak Alokasi Kuota Pupuk Per Tahun (Sak)</label>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-pink-700 mb-1">Urea (Sak)</label>
+              <input type="number" id="anggota-kuota-urea" min="0" step="0.5" value="4" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold focus:border-pink-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-amber-700 mb-1">Phonska (Sak)</label>
+              <input type="number" id="anggota-kuota-phonska" min="0" step="0.5" value="6" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-tani-700 mb-1">Organik (Sak)</label>
+              <input type="number" id="anggota-kuota-organik" min="0" step="0.5" value="4" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold focus:border-tani-600 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+        <div class="pt-3 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeModal('modal-anggota')" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-tani-600 hover:bg-tani-700 text-white text-sm font-bold shadow-sm">Simpan Petani</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PREVIEW & CETAK -->
+  <div id="modal-print" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
+      <div class="no-print px-5 py-4 bg-slate-800 text-white flex flex-wrap items-center justify-between gap-2">
+        <h3 id="modal-print-title" class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-print"></i> Pratinjau Cetak
+        </h3>
+        <div class="flex items-center gap-2">
+          <button id="btn-share-wa" onclick="kirimStrukWhatsApp()" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+            <i class="fa-brands fa-whatsapp text-sm"></i> Kirim WA
+          </button>
+          <button id="btn-rawbt" onclick="cetakViaRawBT()" class="hidden px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-bluetooth-b"></i> Cetak Bluetooth
+          </button>
+          <button onclick="cetakSekarang()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-extrabold flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-print"></i> Cetak / Simpan PDF
+          </button>
+          <button onclick="closeModal('modal-print')" class="p-1.5 text-slate-300 hover:text-white">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="print-area" class="p-6 sm:p-8 bg-white text-slate-900 max-h-[80vh] overflow-y-auto">
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: RESET ANGGOTA FLEKSIBEL -->
+  <div id="modal-reset-anggota" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i class="fa-solid fa-rotate-left"></i> Menu Reset Data Anggota
+        </h3>
+        <button onclick="closeModal('modal-reset-anggota')" class="text-white/80 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <p class="text-xs text-slate-600">Pilih tindakan reset daftar anggota sesuai kebutuhan Kelompok Tani Sido Maju:</p>
+
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+          <h4 class="text-sm font-extrabold text-amber-900">1. Kembalikan 250 Anggota Default</h4>
+          <p class="text-xs text-amber-800">Memuat ulang 250 data contoh anggota bawaan Kelompok Tani Sido Maju (No. 1 s.d. 250).</p>
+          <button onclick="eksekusiResetDefault250()" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold transition">
+            Kembalikan 250 Anggota Default
+          </button>
+        </div>
+
+        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+          <h4 class="text-sm font-extrabold text-rose-900">2. Kosongkan Semua Data Anggota</h4>
+          <p class="text-xs text-rose-800">Menghapus seluruh daftar anggota menjadi 0 (kosong), siap untuk diisi ulang lewat <strong>Upload Excel / CSV</strong>.</p>
+          <button onclick="eksekusiKosongkanAnggota()" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition">
+            Kosongkan Semua Anggota (0 Data)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: BACKUP & DATABASE -->
+  <div id="modal-backup" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 bg-slate-800 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Cadangkan & Kelola Database</h3>
+        <button onclick="closeModal('modal-backup')" class="text-white/80 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">1. Unduh Cadangan Data (Backup JSON)</h4>
+          <button onclick="downloadBackupJSON()" class="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-2">
+            <i class="fa-solid fa-download"></i> Unduh File Cadangan (.json)
+          </button>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">2. Pulihkan Data (Restore JSON)</h4>
+          <input type="file" accept=".json" onchange="importBackupJSON(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-tani-100 file:text-tani-800 hover:file:bg-tani-200" />
+        </div>
+
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+          <h4 class="text-sm font-bold text-amber-900">3. Reset Seluruh Aplikasi ke Awal</h4>
+          <button onclick="resetDataAwal()" class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
+            Reset Aplikasi (250 Anggota + Contoh Transaksi)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'poktan_sidomaju_250_v5';
+    let html5QrScanner = null;
+    let activeStrukIdForWa = null;
+
+    function getTodayDateString() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now - offset).toISOString().split('T')[0];
+    }
+
+    const todayStr = getTodayDateString();
+
+    function generateDefaultAnggota() {
+      const list = [];
+      const namaDepanList = ['Bpk. H.', 'Bpk.', 'Ibu', 'Bpk. Karto', 'Bpk. Suroso', 'Bpk. Sugeng', 'Bpk. Marsudi', 'Bpk. Slamet', 'Bpk. Parman', 'Bpk. Joko'];
+      const namaBelakangList = ['Sutrisno', 'Riyadi', 'Aminah', 'Wiyono', 'Suparman', 'Santoso', 'Wahyudi', 'Purnomo', 'Haryanto', 'Dwi Cahyono'];
+
+      for (let i = 1; i <= 250; i++) {
+        const d1 = namaDepanList[(i * 3) % namaDepanList.length];
+        const d2 = namaBelakangList[(i * 7) % namaBelakangList.length];
+        const nama = i === 1 ? 'Bpk. H. Marsudi (Ketua)' : i === 2 ? 'Bpk. Sugeng Riyadi (Sekretaris)' : `${d1} Petani ${i} (${d2})`;
+        list.push({
+          noUrut: i,
+          nama: nama,
+          kuotaUrea: 4,
+          kuotaPhonska: 6,
+          kuotaOrganik: 4
+        });
+      }
+      return list;
+    }
+
+    const defaultData = {
+      pengaturan: {
+        alamat: 'Desa Sido Maju, Kec. Sukamaju',
+        ketua: 'Bpk. H. Marsudi',
+        stokAwal: { urea: 1000, phonska: 1500, organik: 800 },
+        hargaSak: { urea: 112500, phonska: 115000, organik: 40000 }
+      },
+      anggota: generateDefaultAnggota(),
+      transaksi: []
+    };
+
+    let appState = loadData();
+
+    function loadData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {
+        console.error(e);
+      }
+      return JSON.parse(JSON.stringify(defaultData));
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('Gagal menyimpan ke browser.', 'error');
+      }
+    }
+
+    function fmtRp(angka) {
+      return 'Rp ' + (Number(angka) || 0).toLocaleString('id-ID');
+    }
+
+    function fmtNum(num) {
+      const n = Number(num) || 0;
+      return Number.isInteger(n) ? n : Number(n.toFixed(2));
+    }
+
+    function fmtTanggal(dateStr) {
+      if (!dateStr) return '-';
+      const [y, m, d] = dateStr.split('-');
+      const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${d} ${bulan[parseInt(m, 10) - 1]} ${y}`;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const today = getTodayDateString();
+      document.getElementById('dashboard-filter-date').value = today;
+      document.getElementById('input-tanggal').value = today;
+      refreshAllUI();
+    });
+
+    function refreshAllUI() {
+      syncPengaturanInputs();
+      updateDashboardHarian();
+      updateDashboardStok();
+      populateDropdownPetani();
+      renderTabelAnggota();
+      renderRekapHarianTable();
+      renderTabelTransaksi();
+      updateBadges();
+      hitungTotalBayar();
+    }
+
+    function updateBadges() {
+      const jmlAnggota = appState.anggota.length;
+      document.getElementById('badge-anggota-count').textContent = jmlAnggota;
+      document.getElementById('header-badge-anggota').textContent = `${jmlAnggota} ANGGOTA • SAK & QR`;
+      document.getElementById('badge-transaksi-count').textContent = appState.transaksi.length;
+    }
+
+    function getPengambilanPetani(noUrut) {
+      return appState.transaksi
+        .filter(t => Number(t.noUrut) === Number(noUrut))
+        .reduce((acc, t) => {
+          acc.urea += Number(t.urea) || 0;
+          acc.phonska += Number(t.phonska) || 0;
+          acc.organik += Number(t.organik) || 0;
+          return acc;
+        }, { urea: 0, phonska: 0, organik: 0 });
+    }
+
+    function setDashboardToday() {
+      document.getElementById('dashboard-filter-date').value = getTodayDateString();
+      updateDashboardHarian();
+    }
+
+    function updateDashboardHarian() {
+      const selectedDate = document.getElementById('dashboard-filter-date').value;
+      const trxHariIni = appState.transaksi.filter(t => t.tanggal === selectedDate);
+
+      let uSak = 0, pSak = 0, oSak = 0;
+      let uRp = 0, pRp = 0, oRp = 0, totalRp = 0;
+
+      trxHariIni.forEach(t => {
+        const u = Number(t.urea) || 0;
+        const p = Number(t.phonska) || 0;
+        const o = Number(t.organik) || 0;
+        const hU = Number(t.hargaUrea) || appState.pengaturan.hargaSak.urea;
+        const hP = Number(t.hargaPhonska) || appState.pengaturan.hargaSak.phonska;
+        const hO = Number(t.hargaOrganik) || appState.pengaturan.hargaSak.organik;
+
+        uSak += u;
+        pSak += p;
+        oSak += o;
+        uRp += u * hU;
+        pRp += p * hP;
+        oRp += o * hO;
+        totalRp += Number(t.totalBayar) || ((u * hU) + (p * hP) + (o * hO));
+      });
+
+      document.getElementById('harian-urea-sak').textContent = fmtNum(uSak);
+      document.getElementById('harian-urea-rp').textContent = fmtRp(uRp);
+      document.getElementById('harian-phonska-sak').textContent = fmtNum(pSak);
+      document.getElementById('harian-phonska-rp').textContent = fmtRp(pRp);
+      document.getElementById('harian-organik-sak').textContent = fmtNum(oSak);
+      document.getElementById('harian-organik-rp').textContent = fmtRp(oRp);
+      document.getElementById('harian-total-rp').textContent = fmtRp(totalRp);
+      document.getElementById('harian-total-sak').textContent = fmtNum(uSak + pSak + oSak);
+      document.getElementById('harian-trx-count').textContent = `${trxHariIni.length} Transaksi`;
+    }
+
+    function updateDashboardStok() {
+      const stokAwal = appState.pengaturan.stokAwal;
+      const harga = appState.pengaturan.hargaSak;
+
+      document.getElementById('disp-harga-urea').textContent = fmtRp(harga.urea);
+      document.getElementById('disp-harga-phonska').textContent = fmtRp(harga.phonska);
+      document.getElementById('disp-harga-organik').textContent = fmtRp(harga.organik);
+
+      const keluar = appState.transaksi.reduce((acc, t) => {
+        acc.urea += Number(t.urea) || 0;
+        acc.phonska += Number(t.phonska) || 0;
+        acc.organik += Number(t.organik) || 0;
+        return acc;
+      }, { urea: 0, phonska: 0, organik: 0 });
+
+      const sisaU = Math.max(0, stokAwal.urea - keluar.urea);
+      const sisaP = Math.max(0, stokAwal.phonska - keluar.phonska);
+      const sisaO = Math.max(0, stokAwal.organik - keluar.organik);
+
+      document.getElementById('stok-sisa-urea').textContent = fmtNum(sisaU);
+      document.getElementById('stok-keluar-urea').textContent = fmtNum(keluar.urea);
+      document.getElementById('stok-awal-urea').textContent = fmtNum(stokAwal.urea);
+      document.getElementById('bar-urea').style.width = `${stokAwal.urea > 0 ? Math.min(100, (keluar.urea / stokAwal.urea) * 100) : 0}%`;
+
+      document.getElementById('stok-sisa-phonska').textContent = fmtNum(sisaP);
+      document.getElementById('stok-keluar-phonska').textContent = fmtNum(keluar.phonska);
+      document.getElementById('stok-awal-phonska').textContent = fmtNum(stokAwal.phonska);
+      document.getElementById('bar-phonska').style.width = `${stokAwal.phonska > 0 ? Math.min(100, (keluar.phonska / stokAwal.phonska) * 100) : 0}%`;
+
+      document.getElementById('stok-sisa-organik').textContent = fmtNum(sisaO);
+      document.getElementById('stok-keluar-organik').textContent = fmtNum(keluar.organik);
+      document.getElementById('stok-awal-organik').textContent = fmtNum(stokAwal.organik);
+      document.getElementById('bar-organik').style.width = `${stokAwal.organik > 0 ? Math.min(100, (keluar.organik / stokAwal.organik) * 100) : 0}%`;
+    }
+
+    function handleQuickKodeInput(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        cariPetaniByKode();
+      }
+    }
+
+    function cariPetaniByKode() {
+      const val = document.getElementById('quick-kode-petani').value.trim();
+      const noUrut = parseInt(val, 10);
+      if (isNaN(noUrut) || noUrut < 1) {
+        showToast('Masukkan nomor urut yang valid (minimal 1).', 'error');
+        return;
+      }
+      const found = appState.anggota.find(a => Number(a.noUrut) === noUrut);
+      if (found) {
+        document.getElementById('select-petani').value = found.noUrut;
+        onSelectPetaniChange();
+        showToast(`Petani dipilih: No. ${found.noUrut} - ${found.nama}`, 'success');
+      } else {
+        showToast(`Petani nomor urut ${noUrut} tidak ditemukan.`, 'error');
+      }
+    }
+
+    function startQrScanner() {
+      const wrapper = document.getElementById('qr-scanner-wrapper');
+      const btnStart = document.getElementById('btn-start-scan');
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('Library kamera QR belum termuat. Gunakan input cepat nomor urut di atas.', 'error');
+        return;
+      }
+
+      wrapper.classList.remove('hidden');
+      btnStart.classList.add('hidden');
+
+      html5QrScanner = new Html5Qrcode("qr-reader");
+      html5QrScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          let num = decodedText.trim();
+          if (num.includes('|')) {
+            const parts = num.split('|');
+            num = parts[1] || parts[0];
+          }
+          const noUrut = parseInt(num.replace(/\D/g, ''), 10);
+          const found = appState.anggota.find(a => Number(a.noUrut) === noUrut);
+
+          if (found) {
+            document.getElementById('select-petani').value = found.noUrut;
+            document.getElementById('quick-kode-petani').value = found.noUrut;
+            onSelectPetaniChange();
+            showToast(`QR Terbaca: No. ${found.noUrut} - ${found.nama}`, 'success');
+            stopQrScanner();
+          } else {
+            showToast(`Nomor urut "${noUrut}" tidak ditemukan.`, 'error');
+          }
+        },
+        () => {}
+      ).catch(() => {
+        showToast('Kamera tidak tersedia/diizinkan browser. Gunakan kotak Input Cepat No. Anggota di atas.', 'info');
+        stopQrScanner();
+      });
+    }
+
+    function stopQrScanner() {
+      const wrapper = document.getElementById('qr-scanner-wrapper');
+      const btnStart = document.getElementById('btn-start-scan');
+      wrapper.classList.add('hidden');
+      btnStart.classList.remove('hidden');
+
+      if (html5QrScanner) {
+        html5QrScanner.stop().then(() => {
+          html5QrScanner.clear();
+          html5QrScanner = null;
+        }).catch(() => {});
+      }
+    }
+
+    function populateDropdownPetani() {
+      const select = document.getElementById('select-petani');
+      const currentVal = select.value;
+      select.innerHTML = '<option value="">-- Pilih No. Urut / Nama Petani --</option>';
+
+      appState.anggota.forEach(a => {
+        const ambil = getPengambilanPetani(a.noUrut);
+        const sisaU = Math.max(0, a.kuotaUrea - ambil.urea);
+        const sisaP = Math.max(0, a.kuotaPhonska - ambil.phonska);
+        const sisaO = Math.max(0, a.kuotaOrganik - ambil.organik);
+
+        const opt = document.createElement('option');
+        opt.value = a.noUrut;
+        opt.textContent = `No.${a.noUrut} — ${a.nama} (Sisa: U:${fmtNum(sisaU)}, P:${fmtNum(sisaP)}, O:${fmtNum(sisaO)} Sak)`;
+        select.appendChild(opt);
+      });
+
+      if (currentVal && appState.anggota.some(a => String(a.noUrut) === String(currentVal))) {
+        select.value = currentVal;
+        onSelectPetaniChange();
+      } else {
+        document.getElementById('card-detail-petani-trx').classList.add('hidden');
+      }
+    }
+
+    function onSelectPetaniChange() {
+      const noUrut = document.getElementById('select-petani').value;
+      const card = document.getElementById('card-detail-petani-trx');
+      if (!noUrut) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      document.getElementById('quick-kode-petani').value = noUrut;
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(noUrut));
+      if (!petani) return;
+
+      const ambil = getPengambilanPetani(noUrut);
+      const sisaU = Math.max(0, petani.kuotaUrea - ambil.urea);
+      const sisaP = Math.max(0, petani.kuotaPhonska - ambil.phonska);
+      const sisaO = Math.max(0, petani.kuotaOrganik - ambil.organik);
+
+      document.getElementById('trx-petani-badge-id').textContent = `No. ${petani.noUrut}`;
+      document.getElementById('trx-petani-nama').textContent = petani.nama;
+      document.getElementById('trx-petani-info').textContent = `Terdaftar Resmi • No. Urut ${petani.noUrut}`;
+
+      document.getElementById('sisa-kuota-urea').textContent = fmtNum(sisaU);
+      document.getElementById('hak-kuota-urea').textContent = fmtNum(petani.kuotaUrea);
+
+      document.getElementById('sisa-kuota-phonska').textContent = fmtNum(sisaP);
+      document.getElementById('hak-kuota-phonska').textContent = fmtNum(petani.kuotaPhonska);
+
+      document.getElementById('sisa-kuota-organik').textContent = fmtNum(sisaO);
+      document.getElementById('hak-kuota-organik').textContent = fmtNum(petani.kuotaOrganik);
+
+      card.classList.remove('hidden');
+    }
+
+    function isiSesuaiSisaKuota() {
+      const noUrut = document.getElementById('select-petani').value;
+      if (!noUrut) return;
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(noUrut));
+      const ambil = getPengambilanPetani(noUrut);
+
+      document.getElementById('ambil-urea').value = Math.max(0, petani.kuotaUrea - ambil.urea);
+      document.getElementById('ambil-phonska').value = Math.max(0, petani.kuotaPhonska - ambil.phonska);
+      document.getElementById('ambil-organik').value = Math.max(0, petani.kuotaOrganik - ambil.organik);
+      hitungTotalBayar();
+    }
+
+    function hitungTotalBayar() {
+      const h = appState.pengaturan.hargaSak;
+      document.getElementById('label-harga-urea-form').textContent = `@${fmtRp(h.urea)}`;
+      document.getElementById('label-harga-phonska-form').textContent = `@${fmtRp(h.phonska)}`;
+      document.getElementById('label-harga-organik-form').textContent = `@${fmtRp(h.organik)}`;
+
+      const u = parseFloat(document.getElementById('ambil-urea').value) || 0;
+      const p = parseFloat(document.getElementById('ambil-phonska').value) || 0;
+      const o = parseFloat(document.getElementById('ambil-organik').value) || 0;
+
+      const subU = u * h.urea;
+      const subP = p * h.phonska;
+      const subO = o * h.organik;
+
+      document.getElementById('subtotal-urea-form').textContent = fmtRp(subU);
+      document.getElementById('subtotal-phonska-form').textContent = fmtRp(subP);
+      document.getElementById('subtotal-organik-form').textContent = fmtRp(subO);
+
+      document.getElementById('total-bayar-form').textContent = fmtRp(subU + subP + subO);
+      document.getElementById('total-sak-form').textContent = fmtNum(u + p + o);
+    }
+
+    function handleSimpanPenyaluran(e) {
+      e.preventDefault();
+      const noUrutVal = document.getElementById('select-petani').value;
+      const tanggal = document.getElementById('input-tanggal').value;
+      const urea = parseFloat(document.getElementById('ambil-urea').value) || 0;
+      const phonska = parseFloat(document.getElementById('ambil-phonska').value) || 0;
+      const organik = parseFloat(document.getElementById('ambil-organik').value) || 0;
+      const statusBayar = document.getElementById('input-status-bayar').value;
+      const catatan = document.getElementById('input-catatan').value.trim();
+
+      if (!noUrutVal) {
+        showToast('Silakan pilih petani terlebih dahulu.', 'error');
+        return;
+      }
+
+      if (urea <= 0 && phonska <= 0 && organik <= 0) {
+        showToast('Masukkan minimal 1 jenis pupuk yang diambil.', 'error');
+        return;
+      }
+
+      const noUrut = parseInt(noUrutVal, 10);
+      const petani = appState.anggota.find(a => Number(a.noUrut) === noUrut);
+      const ambil = getPengambilanPetani(noUrut);
+
+      const sisaU = petani.kuotaUrea - ambil.urea;
+      const sisaP = petani.kuotaPhonska - ambil.phonska;
+      const sisaO = petani.kuotaOrganik - ambil.organik;
+
+      if (urea > sisaU || phonska > sisaP || organik > sisaO) {
+        showToast(`Melebihi sisa kuota ${petani.nama}! Sisa: U=${fmtNum(sisaU)}, P=${fmtNum(sisaP)}, O=${fmtNum(sisaO)} Sak.`, 'error');
+        return;
+      }
+
+      const keluar = appState.transaksi.reduce((acc, t) => {
+        acc.urea += Number(t.urea) || 0;
+        acc.phonska += Number(t.phonska) || 0;
+        acc.organik += Number(t.organik) || 0;
+        return acc;
+      }, { urea: 0, phonska: 0, organik: 0 });
+
+      if (urea > (appState.pengaturan.stokAwal.urea - keluar.urea) ||
+          phonska > (appState.pengaturan.stokAwal.phonska - keluar.phonska) ||
+          organik > (appState.pengaturan.stokAwal.organik - keluar.organik)) {
+        showToast('Stok pupuk di gudang tidak mencukupi!', 'error');
+        return;
+      }
+
+      const h = appState.pengaturan.hargaSak;
+      const totalBayar = (urea * h.urea) + (phonska * h.phonska) + (organik * h.organik);
+      const now = new Date();
+      const waktu = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const trxId = 'TRX-' + String(appState.transaksi.length + 1).padStart(3, '0') + '-' + Date.now().toString().slice(-3);
+
+      const transaksiBaru = {
+        id: trxId,
+        tanggal,
+        waktu,
+        noUrut: petani.noUrut,
+        namaPetani: petani.nama,
+        urea,
+        phonska,
+        organik,
+        hargaUrea: h.urea,
+        hargaPhonska: h.phonska,
+        hargaOrganik: h.organik,
+        totalBayar,
+        statusBayar,
+        catatan
+      };
+
+      appState.transaksi.unshift(transaksiBaru);
+      saveData();
+
+      document.getElementById('dashboard-filter-date').value = tanggal;
+      refreshAllUI();
+
+      document.getElementById('ambil-urea').value = 0;
+      document.getElementById('ambil-phonska').value = 0;
+      document.getElementById('ambil-organik').value = 0;
+      document.getElementById('input-catatan').value = '';
+      hitungTotalBayar();
+      onSelectPetaniChange();
+
+      showToast('Transaksi berhasil disimpan!', 'success');
+      cetakStrukTransaksi(trxId);
+    }
+
+    // Fungsi Simpan dan Langsung Cetak Cepat ke Thermal Bluetooth / Direct Print
+    function handleSimpanDanCetakCepat(e) {
+      e.preventDefault();
+      
+      const noUrutVal = document.getElementById('select-petani').value;
+      const tanggal = document.getElementById('input-tanggal').value;
+      const urea = parseFloat(document.getElementById('ambil-urea').value) || 0;
+      const phonska = parseFloat(document.getElementById('ambil-phonska').value) || 0;
+      const organik = parseFloat(document.getElementById('ambil-organik').value) || 0;
+      const statusBayar = document.getElementById('input-status-bayar').value;
+      const catatan = document.getElementById('input-catatan').value.trim();
+
+      if (!noUrutVal) {
+        showToast('Silakan pilih petani terlebih dahulu.', 'error');
+        return;
+      }
+
+      if (urea <= 0 && phonska <= 0 && organik <= 0) {
+        showToast('Masukkan minimal 1 jenis pupuk yang diambil.', 'error');
+        return;
+      }
+
+      const noUrut = parseInt(noUrutVal, 10);
+      const petani = appState.anggota.find(a => Number(a.noUrut) === noUrut);
+      const ambil = getPengambilanPetani(noUrut);
+
+      const sisaU = petani.kuotaUrea - ambil.urea;
+      const sisaP = petani.kuotaPhonska - ambil.phonska;
+      const sisaO = petani.kuotaOrganik - ambil.organik;
+
+      if (urea > sisaU || phonska > sisaP || organik > sisaO) {
+        showToast(`Melebihi sisa kuota ${petani.nama}!`, 'error');
+        return;
+      }
+
+      const h = appState.pengaturan.hargaSak;
+      const totalBayar = (urea * h.urea) + (phonska * h.phonska) + (organik * h.organik);
+      const now = new Date();
+      const waktu = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const trxId = 'TRX-' + String(appState.transaksi.length + 1).padStart(3, '0') + '-' + Date.now().toString().slice(-3);
+
+      const transaksiBaru = {
+        id: trxId,
+        tanggal,
+        waktu,
+        noUrut: petani.noUrut,
+        namaPetani: petani.nama,
+        urea,
+        phonska,
+        organik,
+        hargaUrea: h.urea,
+        hargaPhonska: h.phonska,
+        hargaOrganik: h.organik,
+        totalBayar,
+        statusBayar,
+        catatan
+      };
+
+      appState.transaksi.unshift(transaksiBaru);
+      saveData();
+      refreshAllUI();
+
+      document.getElementById('ambil-urea').value = 0;
+      document.getElementById('ambil-phonska').value = 0;
+      document.getElementById('ambil-organik').value = 0;
+      document.getElementById('input-catatan').value = '';
+      hitungTotalBayar();
+      onSelectPetaniChange();
+
+      showToast('Transaksi berhasil disimpan! Mencetak ke Printer Thermal...', 'success');
+
+      triggerDirectThermalPrint(transaksiBaru);
+    }
+
+    function triggerDirectThermalPrint(trx) {
+      activeStrukIdForWa = trx.id;
+      document.getElementById('btn-share-wa').classList.remove('hidden');
+      document.getElementById('btn-rawbt').classList.remove('hidden');
+
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(trx.noUrut));
+      const ambilTotal = getPengambilanPetani(trx.noUrut);
+
+      const sisaU = petani ? Math.max(0, petani.kuotaUrea - ambilTotal.urea) : 0;
+      const sisaP = petani ? Math.max(0, petani.kuotaPhonska - ambilTotal.phonska) : 0;
+      const sisaO = petani ? Math.max(0, petani.kuotaOrganik - ambilTotal.organik) : 0;
+
+      const hU = Number(trx.hargaUrea) || appState.pengaturan.hargaSak.urea;
+      const hP = Number(trx.hargaPhonska) || appState.pengaturan.hargaSak.phonska;
+      const hO = Number(trx.hargaOrganik) || appState.pengaturan.hargaSak.organik;
+
+      document.getElementById('modal-print-title').innerHTML = `<i class="fa-solid fa-print"></i> Cetak Cepat Thermal — ${trx.id}`;
+
+      document.getElementById('print-area').innerHTML = `
+        <div class="mx-auto font-mono text-[11px] leading-tight text-slate-900 bg-white p-3" style="width: 300px; max-width: 100%;">
+          <div class="text-center border-b border-dashed border-slate-600 pb-2 mb-2">
+            <div class="font-extrabold text-xs">KELOMPOK TANI SIDO MAJU</div>
+            <div class="text-[10px] text-slate-600">${appState.pengaturan.alamat || 'Desa Sido Maju'}</div>
+            <div class="text-[10px] font-bold text-slate-700 mt-0.5">STRUK BUKTI PENGAMBILAN PUPUK</div>
+          </div>
+
+          <div class="space-y-1 mb-2 pb-2 border-b border-dashed border-slate-600 text-[10px]">
+            <div class="flex justify-between"><span>No. Struk:</span><span class="font-bold">${trx.id}</span></div>
+            <div class="flex justify-between"><span>Tanggal:</span><span>${fmtTanggal(trx.tanggal)} ${trx.waktu || ''}</span></div>
+            <div class="flex justify-between"><span>Petani:</span><span class="font-bold">[No.${trx.noUrut}] ${trx.namaPetani}</span></div>
+            <div class="flex justify-between"><span>Status:</span><span class="font-bold uppercase">${trx.statusBayar || 'LUNAS'}</span></div>
+          </div>
+
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600">
+            <div class="font-bold text-[10px] mb-1">RINCIAN PEMBELIAN:</div>
+            ${trx.urea > 0 ? `<div class="flex justify-between"><span>Urea (${fmtNum(trx.urea)}x${fmtRp(hU)})</span><span>${fmtRp(trx.urea * hU)}</span></div>` : ''}
+            ${trx.phonska > 0 ? `<div class="flex justify-between"><span>Phonska (${fmtNum(trx.phonska)}x${fmtRp(hP)})</span><span>${fmtRp(trx.phonska * hP)}</span></div>` : ''}
+            ${trx.organik > 0 ? `<div class="flex justify-between"><span>Organik (${fmtNum(trx.organik)}x${fmtRp(hO)})</span><span>${fmtRp(trx.organik * hO)}</span></div>` : ''}
+          </div>
+
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600 flex justify-between font-extrabold text-xs">
+            <span>TOTAL BAYAR:</span>
+            <span>${fmtRp(trx.totalBayar)}</span>
+          </div>
+
+          ${petani ? `
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600 text-[10px]">
+            <div class="font-extrabold uppercase underline mb-1.5">INFO JATAH & SISA KUOTA TAHUNAN:</div>
+            <table class="w-full text-left border-collapse text-[10px]">
+              <thead>
+                <tr class="border-b border-slate-400 text-[9px] text-slate-600">
+                  <th class="pb-0.5">Pupuk</th>
+                  <th class="pb-0.5 text-center">Jatah/Thn</th>
+                  <th class="pb-0.5 text-center">Diambil</th>
+                  <th class="pb-0.5 text-right">SISA</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-dotted divide-slate-300">
+                <tr>
+                  <td class="py-1 font-bold">Urea</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaUrea)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.urea)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaU)} Sak</td>
+                </tr>
+                <tr>
+                  <td class="py-1 font-bold">Phonska</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaPhonska)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.phonska)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaP)} Sak</td>
+                </tr>
+                <tr>
+                  <td class="py-1 font-bold">Organik</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaOrganik)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.organik)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaO)} Sak</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>` : ''}
+
+          ${trx.catatan ? `<div class="text-[9px] italic text-slate-600 mb-2">Catatan: ${trx.catatan}</div>` : ''}
+
+          <div class="text-center text-[10px] text-slate-600 pt-1">
+            *** TERIMA KASIH ***
+          </div>
+        </div>
+      `;
+
+      tampilStrukRingkas(trx);
+      document.getElementById('modal-print').classList.remove('hidden');
+      if (/Android/i.test(navigator.userAgent)) {
+        setTimeout(cetakViaRawBT, 300);
+      } else {
+        setTimeout(() => { window.print(); }, 300);
+      }
+    }
+
+    function downloadTemplateExcel() {
+      const templateRows = [
+        { No_Urut: 1, Nama_Petani: 'Bpk. H. Marsudi (Ketua)', Kuota_Urea_Sak: 4, Kuota_Phonska_Sak: 6, Kuota_Organik_Sak: 4 },
+        { No_Urut: 2, Nama_Petani: 'Bpk. Sugeng Riyadi (Sekretaris)', Kuota_Urea_Sak: 4, Kuota_Phonska_Sak: 6, Kuota_Organik_Sak: 4 },
+        { No_Urut: 3, Nama_Petani: 'Ibu Siti Aminah', Kuota_Urea_Sak: 2, Kuota_Phonska_Sak: 3, Kuota_Organik_Sak: 2 }
+      ];
+
+      if (typeof XLSX !== 'undefined') {
+        const ws = XLSX.utils.json_to_sheet(templateRows);
+        ws['!cols'] = [{ wch: 10 }, { wch: 32 }, { wch: 18 }, { wch: 20 }, { wch: 20 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Template_Anggota');
+        XLSX.writeFile(wb, 'Template_Data_Anggota_SidoMaju.xlsx');
+        showToast('Template Excel (.xlsx) resmi berhasil diunduh!', 'success');
+      } else {
+        let csv = 'No_Urut,Nama_Petani,Kuota_Urea_Sak,Kuota_Phonska_Sak,Kuota_Organik_Sak\n';
+        templateRows.forEach(r => {
+          csv += `${r.No_Urut},"${r.Nama_Petani}",${r.Kuota_Urea_Sak},${r.Kuota_Phonska_Sak},${r.Kuota_Organik_Sak}\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Template_Data_Anggota_SidoMaju.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Template CSV resmi berhasil diunduh!', 'success');
+      }
+    }
+
+    function handleUploadExcelAnggota(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          if (typeof XLSX === 'undefined') {
+            showToast('Pustaka pembaca Excel belum termuat.', 'error');
+            return;
+          }
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          if (!jsonRows || jsonRows.length === 0) {
+            showToast('File Excel/CSV kosong.', 'error');
+            return;
+          }
+
+          const importedList = [];
+          jsonRows.forEach((row, index) => {
+            const norm = {};
+            Object.keys(row).forEach(k => {
+              norm[k.toLowerCase().trim().replace(/\s+/g, '_')] = row[k];
+            });
+
+            const nama = String(norm['nama_petani'] || norm['nama'] || '').trim();
+            if (!nama) return;
+
+            const noUrut = parseInt(norm['no_urut'] || norm['no'] || (index + 1), 10) || (index + 1);
+            const kuotaUrea = parseFloat(norm['kuota_urea_sak'] || norm['kuota_urea'] || norm['urea'] || 0) || 0;
+            const kuotaPhonska = parseFloat(norm['kuota_phonska_sak'] || norm['kuota_phonska'] || norm['phonska'] || 0) || 0;
+            const kuotaOrganik = parseFloat(norm['kuota_organik_sak'] || norm['kuota_organik'] || norm['organik'] || 0) || 0;
+
+            importedList.push({ noUrut, nama, kuotaUrea, kuotaPhonska, kuotaOrganik });
+          });
+
+          if (importedList.length === 0) {
+            showToast('Tidak ada baris data petani valid.', 'error');
+            return;
+          }
+
+          importedList.sort((a, b) => a.noUrut - b.noUrut);
+          appState.anggota = importedList;
+          saveData();
+          refreshAllUI();
+          showToast(`Berhasil mengunggah ${importedList.length} data petani!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Gagal memproses file.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function openResetAnggotaModal() {
+      document.getElementById('modal-reset-anggota').classList.remove('hidden');
+    }
+
+    function eksekusiResetDefault250() {
+      appState.anggota = generateDefaultAnggota();
+      appState.transaksi = [];
+      saveData();
+      refreshAllUI();
+      closeModal('modal-reset-anggota');
+      showToast('Daftar anggota & riwayat transaksi direset ke 250 Default.', 'success');
+    }
+
+    function eksekusiKosongkanAnggota() {
+      appState.anggota = [];
+      appState.transaksi = [];
+      saveData();
+      refreshAllUI();
+      closeModal('modal-reset-anggota');
+      showToast('Daftar anggota & seluruh transaksi dikosongkan.', 'info');
+    }
+
+    function openAnggotaModal(noUrut = null) {
+      const form = document.getElementById('form-anggota');
+      form.reset();
+      document.getElementById('edit-anggota-nourut').value = '';
+
+      if (noUrut) {
+        const a = appState.anggota.find(item => Number(item.noUrut) === Number(noUrut));
+        if (!a) return;
+        document.getElementById('modal-anggota-title').textContent = `Edit Data Petani No. Urut ${a.noUrut}`;
+        document.getElementById('edit-anggota-nourut').value = a.noUrut;
+        document.getElementById('anggota-nourut-input').value = a.noUrut;
+        document.getElementById('anggota-nama').value = a.nama;
+        document.getElementById('anggota-kuota-urea').value = a.kuotaUrea;
+        document.getElementById('anggota-kuota-phonska').value = a.kuotaPhonska;
+        document.getElementById('anggota-kuota-organik').value = a.kuotaOrganik;
+      } else {
+        const maxNo = appState.anggota.length > 0 ? Math.max(...appState.anggota.map(a => Number(a.noUrut))) : 0;
+        document.getElementById('modal-anggota-title').textContent = 'Tambah Petani Baru';
+        document.getElementById('anggota-nourut-input').value = maxNo + 1;
+      }
+
+      document.getElementById('modal-anggota').classList.remove('hidden');
+    }
+
+    function handleSimpanAnggota(e) {
+      e.preventDefault();
+      const editNoUrut = document.getElementById('edit-anggota-nourut').value;
+      const noUrut = parseInt(document.getElementById('anggota-nourut-input').value, 10);
+      const nama = document.getElementById('anggota-nama').value.trim();
+      const kuotaUrea = parseFloat(document.getElementById('anggota-kuota-urea').value) || 0;
+      const kuotaPhonska = parseFloat(document.getElementById('anggota-kuota-phonska').value) || 0;
+      const kuotaOrganik = parseFloat(document.getElementById('anggota-kuota-organik').value) || 0;
+
+      if (editNoUrut) {
+        const idx = appState.anggota.findIndex(a => Number(a.noUrut) === Number(editNoUrut));
+        if (idx !== -1) {
+          appState.anggota[idx] = { ...appState.anggota[idx], nama, kuotaUrea, kuotaPhonska, kuotaOrganik };
+          appState.transaksi.forEach(t => {
+            if (Number(t.noUrut) === Number(editNoUrut)) t.namaPetani = nama;
+          });
+          showToast('Data petani diperbarui.', 'success');
+        }
+      } else {
+        appState.anggota.push({ noUrut, nama, kuotaUrea, kuotaPhonska, kuotaOrganik });
+        showToast(`Petani ${nama} (No. ${noUrut}) berhasil ditambahkan!`, 'success');
+      }
+
+      saveData();
+      refreshAllUI();
+      closeModal('modal-anggota');
+    }
+
+    function renderTabelAnggota() {
+      const tbody = document.getElementById('tbody-anggota');
+      const kw = document.getElementById('search-anggota').value.toLowerCase();
+      const statusFilter = document.getElementById('filter-status-anggota').value;
+
+      if (appState.anggota.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400">Daftar anggota masih kosong. Klik <strong>Upload Excel / CSV</strong> atau <strong>Tambah Petani</strong>.</td></tr>`;
+        return;
+      }
+
+      const filtered = appState.anggota.filter(a => {
+        const match = a.nama.toLowerCase().includes(kw) || String(a.noUrut).includes(kw);
+        if (!match) return false;
+
+        const ambil = getPengambilanPetani(a.noUrut);
+        const totKuota = a.kuotaUrea + a.kuotaPhonska + a.kuotaOrganik;
+        const totAmbil = ambil.urea + ambil.phonska + ambil.organik;
+
+        if (statusFilter === 'BELUM') return totAmbil === 0;
+        if (statusFilter === 'SEBAGIAN') return totAmbil > 0 && totAmbil < totKuota;
+        if (statusFilter === 'LUNAS') return totAmbil >= totKuota && totKuota > 0;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada data petani yang cocok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(a => {
+        const ambil = getPengambilanPetani(a.noUrut);
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4 text-center">
+              <span class="px-2.5 py-1 rounded-lg bg-tani-100 text-tani-800 font-mono text-xs font-extrabold">${a.noUrut}</span>
+            </td>
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-800">${a.nama}</div>
+            </td>
+            <td class="py-3.5 px-4 text-center bg-pink-50/30">
+              <span class="font-extrabold text-pink-700">${fmtNum(ambil.urea)}</span> / <span class="text-slate-600 font-semibold">${fmtNum(a.kuotaUrea)}</span>
+            </td>
+            <td class="py-3.5 px-4 text-center bg-amber-50/30">
+              <span class="font-extrabold text-amber-700">${fmtNum(ambil.phonska)}</span> / <span class="text-slate-600 font-semibold">${fmtNum(a.kuotaPhonska)}</span>
+            </td>
+            <td class="py-3.5 px-4 text-center bg-tani-50/30">
+              <span class="font-extrabold text-tani-700">${fmtNum(ambil.organik)}</span> / <span class="text-slate-600 font-semibold">${fmtNum(a.kuotaOrganik)}</span>
+            </td>
+            <td class="py-3.5 px-4 text-center">
+              <button onclick="lihatKartuQrPetani(${a.noUrut})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-400 text-slate-900 text-xs font-extrabold transition">
+                <i class="fa-solid fa-qrcode"></i> Kartu QR
+              </button>
+            </td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+              <button onclick="openAnggotaModal(${a.noUrut})" class="p-2 rounded-lg text-slate-500 hover:text-tani-700 hover:bg-tani-50 transition" title="Edit">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function buildKartuQrHtml(petani) {
+      return `
+        <div class="qr-card-item border border-emerald-300 rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-950 via-tani-900 to-slate-900 text-white shadow-xl relative w-[320px] mx-auto">
+          <div class="absolute top-0 right-0 w-24 h-24 bg-amber-400/10 rounded-full blur-xl pointer-events-none"></div>
+          
+          <div class="px-4 py-2.5 bg-black/30 border-b border-white/10 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-lg bg-amber-400 text-slate-900 flex items-center justify-center font-extrabold text-xs shadow-sm">
+                <i class="fa-solid fa-seedling"></i>
+              </div>
+              <div>
+                <div class="text-[8px] font-bold uppercase tracking-widest text-amber-300">KARTU ANGGOTA KELOMPOK TANI</div>
+                <div class="text-[11px] font-black tracking-tight text-white">SIDO MAJU</div>
+              </div>
+            </div>
+            <div class="px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-900 font-mono font-black text-xs shadow">
+              No. ${petani.noUrut}
+            </div>
+          </div>
+
+          <div class="p-3.5 flex items-center gap-3 relative z-10">
+            <div class="shrink-0 text-center bg-white p-1.5 rounded-xl shadow-md border border-amber-300/40">
+              <div id="qr-canvas-${petani.noUrut}" class="qr-box"></div>
+              <div class="text-[9px] font-mono font-extrabold text-emerald-900 mt-0.5 uppercase">ID #${petani.noUrut}</div>
+            </div>
+
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div>
+                <div class="text-[9px] uppercase font-bold tracking-wider text-emerald-300">Nama Petani</div>
+                <div class="text-xs font-black text-white truncate mt-0.5">${petani.nama}</div>
+              </div>
+
+              <div class="pt-1 border-t border-white/15">
+                <div class="text-[8px] font-extrabold uppercase tracking-wider text-amber-300 mb-1 flex items-center gap-1">
+                  <i class="fa-solid fa-box-archive"></i> Kuota / Tahun:
+                </div>
+                <div class="grid grid-cols-3 gap-1 text-center">
+                  <div class="bg-white/10 rounded p-1 border border-white/10">
+                    <div class="text-[8px] font-bold text-pink-300">UREA</div>
+                    <div class="text-[11px] font-black">${fmtNum(petani.kuotaUrea)}</div>
+                  </div>
+                  <div class="bg-white/10 rounded p-1 border border-white/10">
+                    <div class="text-[8px] font-bold text-amber-300">PHONSKA</div>
+                    <div class="text-[11px] font-black">${fmtNum(petani.kuotaPhonska)}</div>
+                  </div>
+                  <div class="bg-white/10 rounded p-1 border border-white/10">
+                    <div class="text-[8px] font-bold text-emerald-300">ORGANIK</div>
+                    <div class="text-[11px] font-black">${fmtNum(petani.kuotaOrganik)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-4 py-1.5 bg-emerald-950/90 border-t border-white/10 text-[9px] text-emerald-200 text-center font-medium tracking-wide">
+            Desa Sido Maju • Dokumen Sah Resmi
+          </div>
+        </div>
+      `;
+    }
+
+    function renderQrToElement(elementId, textValue, size = 100) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      el.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(el, {
+          text: textValue,
+          width: size,
+          height: size,
+          colorDark: "#14532d",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        el.innerHTML = `<div class="p-3 font-mono font-bold text-xs border border-slate-400">${textValue}</div>`;
+      }
+    }
+
+    function lihatKartuQrPetani(noUrut) {
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(noUrut));
+      if (!petani) return;
+
+      document.getElementById('btn-share-wa').classList.add('hidden');
+      document.getElementById('btn-rawbt').classList.add('hidden');
+      document.getElementById('modal-print-title').innerHTML = `<i class="fa-solid fa-id-card"></i> Kartu KTP Anggota No. ${petani.noUrut} — ${petani.nama}`;
+      document.getElementById('print-area').innerHTML = `
+        <div class="max-w-md mx-auto">
+          ${buildKartuQrHtml(petani)}
+          <p class="no-print text-center text-xs text-slate-500 mt-4">
+            Tunjukkan kartu QR ini saat mengambil/membeli pupuk bersubsidi di gudang Kelompok Tani Sido Maju.
+          </p>
+        </div>
+      `;
+      document.getElementById('modal-print').classList.remove('hidden');
+
+      setTimeout(() => {
+        renderQrToElement(`qr-canvas-${petani.noUrut}`, `SIDOMAJU|${petani.noUrut}|${petani.nama}`, 85);
+      }, 50);
+    }
+
+    function cetakSemuaKartuQr() {
+      if (appState.anggota.length === 0) {
+        showToast('Belum ada data anggota.', 'error');
+        return;
+      }
+      document.getElementById('btn-share-wa').classList.add('hidden');
+      document.getElementById('btn-rawbt').classList.add('hidden');
+      document.getElementById('modal-print-title').innerHTML = `<i class="fa-solid fa-id-card-clip"></i> Cetak Massal Kartu KTP (${appState.anggota.length} Petani)`;
+      document.getElementById('print-area').innerHTML = `
+        <div class="print-grid-cards grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${appState.anggota.map(a => buildKartuQrHtml(a)).join('')}
+        </div>
+      `;
+      document.getElementById('modal-print').classList.remove('hidden');
+
+      setTimeout(() => {
+        appState.anggota.forEach(a => {
+          renderQrToElement(`qr-canvas-${a.noUrut}`, `SIDOMAJU|${a.noUrut}|${a.nama}`, 75);
+        });
+      }, 100);
+    }
+
+    function renderRekapHarianTable() {
+      const tbody = document.getElementById('tbody-rekap-harian');
+      if (appState.transaksi.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada data penjualan.</td></tr>`;
+        return;
+      }
+
+      const grouped = {};
+      appState.transaksi.forEach(t => {
+        if (!grouped[t.tanggal]) {
+          grouped[t.tanggal] = { tanggal: t.tanggal, count: 0, urea: 0, phonska: 0, organik: 0, omzet: 0 };
+        }
+        grouped[t.tanggal].count += 1;
+        grouped[t.tanggal].urea += Number(t.urea) || 0;
+        grouped[t.tanggal].phonska += Number(t.phonska) || 0;
+        grouped[t.tanggal].organik += Number(t.organik) || 0;
+        grouped[t.tanggal].omzet += Number(t.totalBayar) || 0;
+      });
+
+      const sortedDates = Object.values(grouped).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+      tbody.innerHTML = sortedDates.map(row => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3 px-4 font-bold text-slate-800">${fmtTanggal(row.tanggal)}</td>
+          <td class="py-3 px-4 text-center"><span class="px-2 py-0.5 rounded-full bg-slate-100 text-xs font-bold">${row.count} Trx</span></td>
+          <td class="py-3 px-4 text-center font-extrabold text-pink-700">${fmtNum(row.urea)} Sak</td>
+          <td class="py-3 px-4 text-center font-extrabold text-amber-700">${fmtNum(row.phonska)} Sak</td>
+          <td class="py-3 px-4 text-center font-extrabold text-tani-700">${fmtNum(row.organik)} Sak</td>
+          <td class="py-3 px-4 text-center font-extrabold text-slate-900">${fmtNum(row.urea + row.phonska + row.organik)} Sak</td>
+          <td class="py-3 px-4 text-right font-extrabold text-tani-800">${fmtRp(row.omzet)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderTabelTransaksi() {
+      const tbody = document.getElementById('tbody-transaksi');
+      const tfoot = document.getElementById('tfoot-transaksi');
+      const kw = document.getElementById('search-transaksi').value.toLowerCase();
+      const fDate = document.getElementById('filter-tanggal-transaksi').value;
+
+      const filtered = appState.transaksi.filter(t => {
+        const matchText = t.namaPetani.toLowerCase().includes(kw) || t.id.toLowerCase().includes(kw) || String(t.noUrut).includes(kw);
+        const matchDate = !fDate || t.tanggal === fDate;
+        return matchText && matchDate;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">Tidak ada riwayat transaksi ditemukan.</td></tr>`;
+        tfoot.innerHTML = '';
+        return;
+      }
+
+      let sumU = 0, sumP = 0, sumO = 0, sumRp = 0;
+
+      tbody.innerHTML = filtered.map(t => {
+        sumU += Number(t.urea) || 0;
+        sumP += Number(t.phonska) || 0;
+        sumO += Number(t.organik) || 0;
+        sumRp += Number(t.totalBayar) || 0;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4 font-mono text-xs font-bold text-tani-700">${t.id}</td>
+            <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">${fmtTanggal(t.tanggal)}</td>
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-800">${t.namaPetani}</div>
+              <div class="text-[11px] font-mono text-slate-400">No. Urut: ${t.noUrut}</div>
+            </td>
+            <td class="py-3.5 px-4 text-center font-bold text-pink-700">${fmtNum(t.urea)}</td>
+            <td class="py-3.5 px-4 text-center font-bold text-amber-700">${fmtNum(t.phonska)}</td>
+            <td class="py-3.5 px-4 text-center font-bold text-tani-700">${fmtNum(t.organik)}</td>
+            <td class="py-3.5 px-4 text-right font-extrabold text-slate-800 whitespace-nowrap">${fmtRp(t.totalBayar)}</td>
+            <td class="py-3.5 px-4 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${t.statusBayar === 'LUNAS' ? 'bg-tani-100 text-tani-800' : 'bg-amber-100 text-amber-800'}">
+                ${t.statusBayar || 'LUNAS'}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-1">
+              <button onclick="cetakStrukTransaksi('${t.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-tani-50 hover:bg-tani-600 text-tani-700 hover:text-white text-xs font-bold border border-tani-200 transition">
+                <i class="fa-solid fa-print"></i> Struk
+              </button>
+              <button onclick="hapusTransaksi('${t.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Batalkan Transaksi">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="3" class="py-3.5 px-4 text-right uppercase text-xs text-slate-600">Total Periode Ditampilkan:</td>
+          <td class="py-3.5 px-4 text-center text-pink-700">${fmtNum(sumU)} Sak</td>
+          <td class="py-3.5 px-4 text-center text-amber-700">${fmtNum(sumP)} Sak</td>
+          <td class="py-3.5 px-4 text-center text-tani-700">${fmtNum(sumO)} Sak</td>
+          <td class="py-3.5 px-4 text-right text-tani-900">${fmtRp(sumRp)}</td>
+          <td colspan="2"></td>
+        </tr>
+      `;
+    }
+
+    function resetFilterTransaksi() {
+      document.getElementById('search-transaksi').value = '';
+      document.getElementById('filter-tanggal-transaksi').value = '';
+      renderTabelTransaksi();
+    }
+
+    function hapusTransaksi(trxId) {
+      appState.transaksi = appState.transaksi.filter(t => t.id !== trxId);
+      saveData();
+      refreshAllUI();
+      showToast('Transaksi dibatalkan & kuota dikembalikan.', 'info');
+    }
+
+    function cetakStrukTransaksi(trxId) {
+      const trx = appState.transaksi.find(t => t.id === trxId);
+      if (!trx) return;
+
+      activeStrukIdForWa = trxId;
+      document.getElementById('btn-share-wa').classList.remove('hidden');
+      document.getElementById('btn-rawbt').classList.remove('hidden');
+
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(trx.noUrut));
+      const ambilTotal = getPengambilanPetani(trx.noUrut);
+
+      const sisaU = petani ? Math.max(0, petani.kuotaUrea - ambilTotal.urea) : 0;
+      const sisaP = petani ? Math.max(0, petani.kuotaPhonska - ambilTotal.phonska) : 0;
+      const sisaO = petani ? Math.max(0, petani.kuotaOrganik - ambilTotal.organik) : 0;
+
+      const hU = Number(trx.hargaUrea) || appState.pengaturan.hargaSak.urea;
+      const hP = Number(trx.hargaPhonska) || appState.pengaturan.hargaSak.phonska;
+      const hO = Number(trx.hargaOrganik) || appState.pengaturan.hargaSak.organik;
+
+      document.getElementById('modal-print-title').innerHTML = `<i class="fa-solid fa-receipt"></i> Struk Thermal 80mm — ${trx.id}`;
+
+      document.getElementById('print-area').innerHTML = `
+        <div class="mx-auto font-mono text-[11px] leading-tight text-slate-900 bg-white p-3" style="width: 300px; max-width: 100%;">
+          <div class="text-center border-b border-dashed border-slate-600 pb-2 mb-2">
+            <div class="font-extrabold text-xs">KELOMPOK TANI SIDO MAJU</div>
+            <div class="text-[10px] text-slate-600">${appState.pengaturan.alamat || 'Desa Sido Maju'}</div>
+            <div class="text-[10px] font-bold text-slate-700 mt-0.5">STRUK BUKTI PENGAMBILAN PUPUK</div>
+          </div>
+
+          <div class="space-y-1 mb-2 pb-2 border-b border-dashed border-slate-600 text-[10px]">
+            <div class="flex justify-between"><span>No. Struk:</span><span class="font-bold">${trx.id}</span></div>
+            <div class="flex justify-between"><span>Tanggal:</span><span>${fmtTanggal(trx.tanggal)} ${trx.waktu || ''}</span></div>
+            <div class="flex justify-between"><span>Petani:</span><span class="font-bold">[No.${trx.noUrut}] ${trx.namaPetani}</span></div>
+            <div class="flex justify-between"><span>Status:</span><span class="font-bold uppercase">${trx.statusBayar || 'LUNAS'}</span></div>
+          </div>
+
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600">
+            <div class="font-bold text-[10px] mb-1">RINCIAN PEMBELIAN:</div>
+            ${trx.urea > 0 ? `<div class="flex justify-between"><span>Urea (${fmtNum(trx.urea)}x${fmtRp(hU)})</span><span>${fmtRp(trx.urea * hU)}</span></div>` : ''}
+            ${trx.phonska > 0 ? `<div class="flex justify-between"><span>Phonska (${fmtNum(trx.phonska)}x${fmtRp(hP)})</span><span>${fmtRp(trx.phonska * hP)}</span></div>` : ''}
+            ${trx.organik > 0 ? `<div class="flex justify-between"><span>Organik (${fmtNum(trx.organik)}x${fmtRp(hO)})</span><span>${fmtRp(trx.organik * hO)}</span></div>` : ''}
+          </div>
+
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600 flex justify-between font-extrabold text-xs">
+            <span>TOTAL BAYAR:</span>
+            <span>${fmtRp(trx.totalBayar)}</span>
+          </div>
+
+          ${petani ? `
+          <div class="mb-2 pb-2 border-b border-dashed border-slate-600 text-[10px]">
+            <div class="font-extrabold uppercase underline mb-1.5">INFO JATAH & SISA KUOTA TAHUNAN:</div>
+            <table class="w-full text-left border-collapse text-[10px]">
+              <thead>
+                <tr class="border-b border-slate-400 text-[9px] text-slate-600">
+                  <th class="pb-0.5">Pupuk</th>
+                  <th class="pb-0.5 text-center">Jatah/Thn</th>
+                  <th class="pb-0.5 text-center">Diambil</th>
+                  <th class="pb-0.5 text-right">SISA</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-dotted divide-slate-300">
+                <tr>
+                  <td class="py-1 font-bold">Urea</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaUrea)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.urea)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaU)} Sak</td>
+                </tr>
+                <tr>
+                  <td class="py-1 font-bold">Phonska</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaPhonska)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.phonska)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaP)} Sak</td>
+                </tr>
+                <tr>
+                  <td class="py-1 font-bold">Organik</td>
+                  <td class="py-1 text-center">${fmtNum(petani.kuotaOrganik)} Sak</td>
+                  <td class="py-1 text-center">${fmtNum(ambilTotal.organik)} Sak</td>
+                  <td class="py-1 text-right font-extrabold">${fmtNum(sisaO)} Sak</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="text-[9px] text-slate-600 mt-1.5">*Sisa kuota berlaku untuk tahun berjalan.</div>
+          </div>` : ''}
+
+          ${trx.catatan ? `<div class="text-[9px] italic text-slate-600 mb-2">Catatan: ${trx.catatan}</div>` : ''}
+
+          <div class="text-center text-[10px] text-slate-600 pt-1">
+            *** TERIMA KASIH ***
+          </div>
+        </div>
+      `;
+
+      tampilStrukRingkas(trx);
+      document.getElementById('modal-print').classList.remove('hidden');
+      if (/Android/i.test(navigator.userAgent)) setTimeout(cetakViaRawBT, 300);
+    }
+
+    // Di HP Android, struk langsung dikirim ke RawBT (tanpa jendela pilihan cetak)
+    function cetakSekarang() {
+      const struk = document.getElementById('print-area').textContent.includes('BUKTI PENGAMBILAN');
+      if (struk && /Android/i.test(navigator.userAgent)) cetakViaRawBT();
+      else window.print();
+    }
+
+    // ===== Cetak Bluetooth via aplikasi RawBT (Android) =====
+    const LEBAR_KERTAS = 32; // 58mm = 32 karakter; ubah ke 48 untuk kertas 80mm
+
+    function tengah(t) {
+      t = String(t);
+      if (t.length >= LEBAR_KERTAS) return t;
+      return ' '.repeat(Math.floor((LEBAR_KERTAS - t.length) / 2)) + t;
+    }
+    function kiriKanan(kiri, kanan) {
+      kiri = String(kiri); kanan = String(kanan);
+      const spasi = Math.max(1, LEBAR_KERTAS - kiri.length - kanan.length);
+      return kiri + ' '.repeat(spasi) + kanan;
+    }
+
+function buatStrukTeks(trx) {
+  const garis = '-'.repeat(LEBAR_KERTAS);
+  const petani = appState.anggota.find(a => Number(a.noUrut) === Number(trx.noUrut));
+  const angka = n => (Number(n) || 0).toLocaleString('id-ID');
+  const h = appState.pengaturan.hargaSak;
+  let t = tengah('KELOMPOK TANI SIDO MAJU') + '\n' + tengah('BUKTI PENGAMBILAN PUPUK') + '\n' + garis + '\n';
+  t += 'No   : ' + trx.id + '\n';
+  t += 'Tgl  : ' + fmtTanggal(trx.tanggal) + ' ' + (trx.waktu || '') + '\n';
+  t += 'Nama : ' + trx.noUrut + '. ' + trx.namaPetani + '\n' + garis + '\n';
+  [['Urea', trx.urea, trx.hargaUrea || h.urea], ['Phonska', trx.phonska, trx.hargaPhonska || h.phonska], ['Organik', trx.organik, trx.hargaOrganik || h.organik]]
+    .forEach(([nama, jml, harga]) => {
+      if (Number(jml) > 0) t += kiriKanan(nama.padEnd(8) + angka(jml) + ' x ' + angka(harga), angka(jml * harga)) + '\n';
+    });
+  t += garis + '\n' + kiriKanan('TOTAL (' + (trx.statusBayar || 'LUNAS').split(' ')[0] + ')', fmtRp(trx.totalBayar)) + '\n';
+  if (petani) {
+    const ambil = getPengambilanPetani(trx.noUrut);
+    const baris = (a, b, c, d) => String(a).padEnd(14) + String(b).padStart(6) + String(c).padStart(6) + String(d).padStart(6) + '\n';
+    t += garis + '\n' + baris('KUOTA (sak)', 'Jatah', 'Ambil', 'Sisa');
+    [['Urea', petani.kuotaUrea, ambil.urea], ['Phonska', petani.kuotaPhonska, ambil.phonska], ['Organik', petani.kuotaOrganik, ambil.organik]]
+      .forEach(([n, j, m]) => t += baris(n, angka(j), angka(m), angka(Math.max(0, j - m))));
+  }
+  return t + garis + '\n' + tengah('TERIMA KASIH') + '\n\n\n';
+}
+
+    function tampilStrukRingkas(trx) {
+      const pre = document.createElement('pre');
+      pre.style.cssText = 'font-family:monospace;font-size:11px;line-height:1.3;width:32ch;margin:0 auto;white-space:pre-wrap;color:#000';
+      pre.textContent = buatStrukTeks(trx);
+      const area = document.getElementById('print-area');
+      area.textContent = '';
+      area.appendChild(pre);
+    }
+
+    function cetakViaRawBT() {
+      const trx = appState.transaksi.find(t => t.id === activeStrukIdForWa);
+      if (!trx) { showToast('Struk tidak ditemukan.', 'error'); return; }
+      if (!/Android/i.test(navigator.userAgent)) {
+        showToast('Cetak Bluetooth hanya untuk HP Android dengan aplikasi RawBT.', 'info');
+        return;
+      }
+      const bytes = new TextEncoder().encode(buatStrukTeks(trx));
+      let bin = '';
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      const b64 = btoa(bin);
+      window.location.href = 'intent:base64,' + b64 + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+      const teks = buatStrukTeks(trx);
+      setTimeout(() => {
+        if (document.hidden) return;
+        if (navigator.share) {
+          navigator.share({ text: teks }).catch(() => {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(teks)
+            .then(() => showToast('Struk disalin. Buka RawBT lalu tempel untuk mencetak.', 'info'))
+            .catch(() => showToast('Gagal membuka RawBT.', 'error'));
+        } else {
+          showToast('Gagal membuka RawBT.', 'error');
+        }
+      }, 1500);
+    }
+
+    function kirimStrukWhatsApp() {
+      const trx = appState.transaksi.find(t => t.id === activeStrukIdForWa);
+      if (!trx) return;
+
+      const petani = appState.anggota.find(a => Number(a.noUrut) === Number(trx.noUrut));
+      const ambilTotal = getPengambilanPetani(trx.noUrut);
+      const sisaU = petani ? Math.max(0, petani.kuotaUrea - ambilTotal.urea) : 0;
+      const sisaP = petani ? Math.max(0, petani.kuotaPhonska - ambilTotal.phonska) : 0;
+      const sisaO = petani ? Math.max(0, petani.kuotaOrganik - ambilTotal.organik) : 0;
+
+      const text = `*STRUK BUKTI PENGAMBILAN PUPUK*\n` +
+        `*KELOMPOK TANI SIDO MAJU*\n` +
+        `----------------------------\n` +
+        `No. Struk: ${trx.id}\n` +
+        `Tanggal: ${fmtTanggal(trx.tanggal)}\n` +
+        `Petani: [No. ${trx.noUrut}] ${trx.namaPetani}\n` +
+        `----------------------------\n` +
+        `• Diambil Urea: ${fmtNum(trx.urea)} Sak\n` +
+        `• Diambil Phonska: ${fmtNum(trx.phonska)} Sak\n` +
+        `• Diambil Organik: ${fmtNum(trx.organik)} Sak\n` +
+        `----------------------------\n` +
+        `*Info Jatah & Sisa Kuota Tahunan:*\n` +
+        `- Urea: Sisa *${fmtNum(sisaU)} Sak* (Jatah ${fmtNum(petani ? petani.kuotaUrea : 0)} Sak/Tahun)\n` +
+        `- Phonska: Sisa *${fmtNum(sisaP)} Sak* (Jatah ${fmtNum(petani ? petani.kuotaPhonska : 0)} Sak/Tahun)\n` +
+        `- Organik: Sisa *${fmtNum(sisaO)} Sak* (Jatah ${fmtNum(petani ? petani.kuotaOrganik : 0)} Sak/Tahun)\n` +
+        `_(Sisa kuota berlaku untuk tahun berjalan)_\n` +
+        `----------------------------\n` +
+        `*Total Bayar: ${fmtRp(trx.totalBayar)}* (${trx.statusBayar || 'LUNAS'})\n` +
+        `Terima kasih.`;
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    function cetakLaporanRekap() {
+      document.getElementById('btn-share-wa').classList.add('hidden');
+      document.getElementById('btn-rawbt').classList.add('hidden');
+      document.getElementById('modal-print-title').innerHTML = `<i class="fa-solid fa-file-lines"></i> Laporan Rekapitulasi Resmi Kelompok Tani Sido Maju`;
+
+      const stokAwal = appState.pengaturan.stokAwal;
+      const keluar = appState.transaksi.reduce((acc, t) => {
+        acc.urea += Number(t.urea) || 0;
+        acc.phonska += Number(t.phonska) || 0;
+        acc.organik += Number(t.organik) || 0;
+        acc.omzet += Number(t.totalBayar) || 0;
+        return acc;
+      }, { urea: 0, phonska: 0, organik: 0, omzet: 0 });
+
+      const rowsAnggota = appState.anggota.map((a) => {
+        const ambil = getPengambilanPetani(a.noUrut);
+        const sisaU = Math.max(0, a.kuotaUrea - ambil.urea);
+        const sisaP = Math.max(0, a.kuotaPhonska - ambil.phonska);
+        const sisaO = Math.max(0, a.kuotaOrganik - ambil.organik);
+        return `
+          <tr class="border-b border-slate-300">
+            <td class="py-1 px-2 text-center font-mono">${a.noUrut}</td>
+            <td class="py-1 px-2 font-semibold">${a.nama}</td>
+            <td class="py-1 px-2 text-center">${fmtNum(ambil.urea)} / ${fmtNum(a.kuotaUrea)} <span class="text-slate-500">(Sisa ${fmtNum(sisaU)})</span></td>
+            <td class="py-1 px-2 text-center">${fmtNum(ambil.phonska)} / ${fmtNum(a.kuotaPhonska)} <span class="text-slate-500">(Sisa ${fmtNum(sisaP)})</span></td>
+            <td class="py-1 px-2 text-center">${fmtNum(ambil.organik)} / ${fmtNum(a.kuotaOrganik)} <span class="text-slate-500">(Sisa ${fmtNum(sisaO)})</span></td>
+          </tr>
+        `;
+      }).join('');
+
+      const tglCetak = fmtTanggal(getTodayDateString());
+
+      document.getElementById('print-area').innerHTML = `
+        <div class="space-y-5 text-slate-900">
+          <div class="text-center border-b-2 border-slate-800 pb-3">
+            <h1 class="text-lg font-extrabold uppercase">LAPORAN REKAPITULASI DISTRIBUSI & PENJUALAN PUPUK</h1>
+            <h2 class="text-base font-bold uppercase text-tani-800">KELOMPOK TANI SIDO MAJU</h2>
+            <p class="text-xs text-slate-600 mt-0.5">${appState.anggota.length} Anggota Terdaftar • Dicetak: ${tglCetak} • Satuan: <strong>SAK</strong></p>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-extrabold uppercase mb-1.5">I. Ringkasan Stok Gudang & Total Penjualan</h3>
+            <table class="w-full text-xs border border-slate-400 border-collapse">
+              <thead>
+                <tr class="bg-slate-100 border-b border-slate-400">
+                  <th class="py-1.5 px-3 text-left">Jenis Pupuk</th>
+                  <th class="py-1.5 px-3 text-center">Alokasi Gudang (Sak)</th>
+                  <th class="py-1.5 px-3 text-center">Terjual (Sak)</th>
+                  <th class="py-1.5 px-3 text-center">Sisa Gudang (Sak)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="border-b border-slate-300">
+                  <td class="py-1.5 px-3 font-bold">Pupuk Urea</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(stokAwal.urea)}</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(keluar.urea)}</td>
+                  <td class="py-1.5 px-3 text-center font-bold">${fmtNum(Math.max(0, stokAwal.urea - keluar.urea))}</td>
+                </tr>
+                <tr class="border-b border-slate-300">
+                  <td class="py-1.5 px-3 font-bold">Pupuk Phonska</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(stokAwal.phonska)}</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(keluar.phonska)}</td>
+                  <td class="py-1.5 px-3 text-center font-bold">${fmtNum(Math.max(0, stokAwal.phonska - keluar.phonska))}</td>
+                </tr>
+                <tr class="border-b border-slate-300">
+                  <td class="py-1.5 px-3 font-bold">Pupuk Organik</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(stokAwal.organik)}</td>
+                  <td class="py-1.5 px-3 text-center">${fmtNum(keluar.organik)}</td>
+                  <td class="py-1.5 px-3 text-center font-bold">${fmtNum(Math.max(0, stokAwal.organik - keluar.organik))}</td>
+                </tr>
+                <tr class="bg-slate-100 font-extrabold">
+                  <td colspan="3" class="py-2 px-3 text-right">TOTAL OMZET PENJUALAN TERKUMPUL:</td>
+                  <td class="py-2 px-3 text-center">${fmtRp(keluar.omzet)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-extrabold uppercase mb-1.5">II. Realisasi Kuota Tahunan & Sisa Pengambilan Anggota (Ambil / Hak Kuota)</h3>
+            <table class="w-full text-xs border border-slate-400 border-collapse">
+              <thead>
+                <tr class="bg-slate-100 border-b border-slate-400">
+                  <th class="py-1.5 px-2 text-center">No</th>
+                  <th class="py-1.5 px-2 text-left">Nama Petani</th>
+                  <th class="py-1.5 px-2 text-center">Urea (Sak)</th>
+                  <th class="py-1.5 px-2 text-center">Phonska (Sak)</th>
+                  <th class="py-1.5 px-2 text-center">Organik (Sak)</th>
+                </tr>
+              </thead>
+              <tbody>${rowsAnggota || '<tr><td colspan="5" class="py-4 text-center">Belum ada data anggota.</td></tr>'}</tbody>
+            </table>
+          </div>
+
+          <div class="grid grid-cols-2 gap-8 pt-6 text-center text-xs">
+            <div>
+              <p>Mengetahui,</p>
+              <p class="font-bold mb-12">Ketua Kelompok Tani Sido Maju</p>
+              <p class="font-bold underline">${appState.pengaturan.ketua || '( .................................... )'}</p>
+            </div>
+            <div>
+              <p>Sido Maju, ${tglCetak}</p>
+              <p class="font-bold mb-12">Sekretaris / Bendahara</p>
+              <p class="font-bold underline">( .................................... )</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('modal-print').classList.remove('hidden');
+    }
+
+    function syncPengaturanInputs() {
+      const p = appState.pengaturan;
+      document.getElementById('set-stok-urea').value = p.stokAwal.urea;
+      document.getElementById('set-stok-phonska').value = p.stokAwal.phonska;
+      document.getElementById('set-stok-organik').value = p.stokAwal.organik;
+
+      document.getElementById('set-harga-urea').value = p.hargaSak.urea;
+      document.getElementById('set-harga-phonska').value = p.hargaSak.phonska;
+      document.getElementById('set-harga-organik').value = p.hargaSak.organik;
+
+      document.getElementById('set-alamat-poktan').value = p.alamat || '';
+      document.getElementById('set-ketua-poktan').value = p.ketua || '';
+    }
+
+    function handleSimpanPengaturan(e) {
+      e.preventDefault();
+      appState.pengaturan.stokAwal.urea = parseFloat(document.getElementById('set-stok-urea').value) || 0;
+      appState.pengaturan.stokAwal.phonska = parseFloat(document.getElementById('set-stok-phonska').value) || 0;
+      appState.pengaturan.stokAwal.organik = parseFloat(document.getElementById('set-stok-organik').value) || 0;
+
+      appState.pengaturan.hargaSak.urea = parseFloat(document.getElementById('set-harga-urea').value) || 0;
+      appState.pengaturan.hargaSak.phonska = parseFloat(document.getElementById('set-harga-phonska').value) || 0;
+      appState.pengaturan.hargaSak.organik = parseFloat(document.getElementById('set-harga-organik').value) || 0;
+
+      appState.pengaturan.alamat = document.getElementById('set-alamat-poktan').value.trim();
+      appState.pengaturan.ketua = document.getElementById('set-ketua-poktan').value.trim();
+
+      saveData();
+      refreshAllUI();
+      showToast('Pengaturan stok gudang & harga berhasil disimpan!', 'success');
+    }
+
+    function exportCSV() {
+      let csv = 'No Struk,Tanggal,No Urut,Nama Petani,Urea (Sak),Phonska (Sak),Organik (Sak),Total Bayar (Rp),Status,Catatan\n';
+      appState.transaksi.forEach(t => {
+        const note = (t.catatan || '').replace(/,/g, ';');
+        csv += `"${t.id}","${t.tanggal}",${t.noUrut},"${t.namaPetani}",${t.urea},${t.phonska},${t.organik},${t.totalBayar},"${t.statusBayar || 'LUNAS'}","${note}"\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Penjualan_Pupuk_SidoMaju_${getTodayDateString()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File Excel/CSV berhasil diunduh.', 'success');
+    }
+
+    function openBackupModal() {
+      document.getElementById('modal-backup').classList.remove('hidden');
+    }
+
+    function downloadBackupJSON() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Backup_SidoMaju_${getTodayDateString()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File cadangan JSON berhasil diunduh.', 'success');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.pengaturan && Array.isArray(parsed.anggota) && Array.isArray(parsed.transaksi)) {
+            appState = parsed;
+            saveData();
+            refreshAllUI();
+            closeModal('modal-backup');
+            showToast('Database berhasil dipulihkan!', 'success');
+          } else {
+            showToast('Format file cadangan tidak valid.', 'error');
+          }
+        } catch (err) {
+          showToast('Gagal membaca file JSON.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetDataAwal() {
+      appState = JSON.parse(JSON.stringify(defaultData));
+      saveData();
+      refreshAllUI();
+      closeModal('modal-backup');
+      showToast('Seluruh data aplikasi berhasil direset ke kondisi awal.', 'info');
+    }
+
+    function switchTab(tabName) {
+      if (tabName !== 'transaksi') {
+        stopQrScanner();
+      }
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-white', 'text-tani-800', 'shadow-sm', 'font-bold');
+        btn.classList.add('text-tani-100', 'hover:bg-white/10', 'font-semibold');
+      });
+
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      activeBtn.classList.remove('text-tani-100', 'hover:bg-white/10', 'font-semibold');
+      activeBtn.classList.add('bg-white', 'text-tani-800', 'shadow-sm', 'font-bold');
+    }
+
+    function closeModal(modalId) {
+      document.getElementById(modalId).classList.add('hidden');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-tani-800 text-white border-tani-600',
+        error: 'bg-red-600 text-white border-red-500',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i><span>${message}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+  </script>
+
+  <div id="login-box" style="display:none;position:fixed;inset:0;z-index:9999;background:#14532d;align-items:center;justify-content:center;padding:20px">
+    <div style="background:#fff;border-radius:16px;padding:20px;width:100%;max-width:320px">
+      <b>Masuk Pengurus</b>
+      <input id="login-email" type="email" placeholder="Email" style="display:block;width:100%;border:1px solid #ccc;border-radius:8px;padding:10px;margin-top:10px">
+      <input id="login-pass" type="password" placeholder="Kata sandi" style="display:block;width:100%;border:1px solid #ccc;border-radius:8px;padding:10px;margin-top:8px">
+      <button onclick="masuk()" style="width:100%;background:#15803d;color:#fff;border-radius:8px;padding:10px;margin-top:10px">Masuk</button>
+      <p id="login-info" style="font-size:12px;margin-top:8px"></p>
+    </div>
+  </div>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script>
+    // ===== DAFTAR BELUM MENEBUS =====
+    function renderBelum() {
+      const tgl = document.getElementById('dashboard-filter-date').value || getTodayDateString();
+      const cari = document.getElementById('belum-cari').value.toLowerCase();
+      const sudah = new Set(appState.transaksi.filter(t => t.tanggal === tgl).map(t => Number(t.noUrut)));
+      const data = appState.anggota.map(p => {
+        const x = getPengambilanPetani(p.noUrut);
+        return { p, u: Math.max(0, p.kuotaUrea - x.urea), f: Math.max(0, p.kuotaPhonska - x.phonska), o: Math.max(0, p.kuotaOrganik - x.organik) };
+      }).filter(r => !sudah.has(Number(r.p.noUrut)) && r.u + r.f + r.o > 0);
+      document.getElementById('belum-jumlah').textContent = data.length;
+      const ul = document.getElementById('belum-list');
+      ul.textContent = '';
+      data.filter(r => (r.p.noUrut + ' ' + r.p.nama).toLowerCase().includes(cari)).forEach(r => {
+        const li = document.createElement('li');
+        li.className = 'py-2';
+        li.textContent = `${r.p.noUrut}. ${r.p.nama} — sisa Urea ${fmtNum(r.u)}, Phonska ${fmtNum(r.f)}, Organik ${fmtNum(r.o)}`;
+        ul.appendChild(li);
+      });
+    }
+    const updateHarianAsli = updateDashboardHarian;
+    updateDashboardHarian = function () { updateHarianAsli(); renderBelum(); };
+
+    // ===== SINKRONISASI ANTAR HP (tempel konfigurasi Firebase di sini) =====
+    const firebaseConfig = {
+      apiKey: 'AIzaSyBhj6SAzvWjcYlUoZdWVbfJsi5Yx6oxNfg',
+      authDomain: 'sidomaju-379fa.firebaseapp.com',
+      databaseURL: 'https://sidomaju-379fa-default-rtdb.asia-southeast1.firebasedatabase.app',
+      projectId: 'sidomaju-379fa',
+      appId: '1:709532904466:web:93d1da89811bf6f16ffccb'
+    };
+    let dbRef = null, dasar = null;
+
+    function ratakan(st) {
+      const m = {};
+      Object.entries(st.pengaturan).forEach(([k, v]) => m['pengaturan/' + k] = JSON.stringify(v));
+      st.anggota.forEach(a => m['anggota/a' + a.noUrut] = JSON.stringify(a));
+      st.transaksi.forEach(t => m['transaksi/' + t.id] = JSON.stringify(t));
+      return m;
+    }
+    const simpanLokal = saveData;
+    saveData = function () {
+      simpanLokal();
+      if (!dbRef || !dasar) return;
+      const baru = ratakan(appState), ubah = {};
+      for (const k in baru) if (baru[k] !== dasar[k]) ubah[k] = JSON.parse(baru[k]);
+      for (const k in dasar) if (!(k in baru)) ubah[k] = null;
+      dasar = baru;
+      if (Object.keys(ubah).length) dbRef.update(ubah).catch(() => showToast('Gagal mengirim data ke server.', 'error'));
+    };
+    function mulaiSinkron() {
+      dbRef = firebase.database().ref('sidomaju');
+      dbRef.on('value', snap => {
+        const d = snap.val();
+        if (!d) { dasar = {}; saveData(); }
+        else {
+          if (!dasar) localStorage.setItem(STORAGE_KEY + '_cadangan', JSON.stringify(appState));
+          appState = {
+            pengaturan: d.pengaturan || defaultData.pengaturan,
+            anggota: Object.values(d.anggota || {}).sort((a, b) => a.noUrut - b.noUrut),
+            transaksi: Object.values(d.transaksi || {}).sort((a, b) => (b.tanggal + b.waktu).localeCompare(a.tanggal + a.waktu))
+          };
+          dasar = ratakan(appState);
+          simpanLokal();
+        }
+        const pilih = document.querySelector('#tab-transaksi select'), nilai = pilih && pilih.value;
+        refreshAllUI();
+        if (nilai) { pilih.value = nilai; onSelectPetaniChange(); }
+        document.getElementById('login-box').style.display = 'none';
+      }, () => { document.getElementById('login-info').textContent = 'Akun ini tidak diizinkan.'; document.getElementById('login-box').style.display = 'flex'; });
+    }
+    function masuk() {
+      firebase.auth().signInWithEmailAndPassword(document.getElementById('login-email').value, document.getElementById('login-pass').value)
+        .catch(() => document.getElementById('login-info').textContent = 'Email/sandi salah atau tidak ada internet.');
+    }
+    if (firebaseConfig.apiKey) {
+      firebase.initializeApp(firebaseConfig);
+      document.getElementById('login-box').style.display = 'flex';
+      firebase.auth().onAuthStateChanged(u => { if (u) mulaiSinkron(); });
+    }
+  </script>
+</body>
+</html>
